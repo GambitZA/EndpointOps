@@ -1,0 +1,11 @@
+[Unit]
+Description=Run EndpointOps for Linux daily
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=30m
+Persistent=true
+Unit=endpointops.service
+
+[Install]
+WantedBy=timers.target

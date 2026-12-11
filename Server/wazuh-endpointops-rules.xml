@@ -1,0 +1,89 @@
+<!--
+  EndpointOps reference detection rules for Wazuh.
+
+  EndpointOps forwards its audit events to a Wazuh-compatible API as JSON with a
+  top-level {"integration":"endpointops", ...,"event":{...}}. Under Wazuh's JSON
+  decoding the fields appear as event.Action, event.Result, event.Category,
+  event.SourceIp, event.AdminUsername, etc.
+
+  Install (on the Wazuh manager):
+    1. Copy to /var/ossec/etc/rules/endpointops_rules.xml
+    2. Ensure the endpointops integration events are JSON-decoded.
+    3. systemctl restart wazuh-manager
+  Tune frequency/timeframe/levels to your environment before relying on them.
+
+  These cover the security events EndpointOps forwards today (audit events),
+  plus one operational signal: direct-download-fallback transitions (rules
+  100213/100214). Detecting check-in-volume anomalies, agent-from-unexpected-
+  network, and signature-failure spikes still needs those events wired to
+  wazuh_forward_event first (no server-side hook/definition exists for them
+  today, unlike direct-fallback).
+-->
+<group name="endpointops,">
+
+  <rule id="100200" level="3">
+    <field name="integration">endpointops</field>
+    <description>EndpointOps: audit event.</description>
+  </rule>
+
+  <!-- Any security action that failed (login, MFA, step-up, etc.). -->
+  <rule id="100201" level="5">
+    <if_sid>100200</if_sid>
+    <field name="event.Category">Security</field>
+    <field name="event.Result">Failure</field>
+    <description>EndpointOps: security action failed ($(event.Action)) by $(event.AdminUsername) from $(event.SourceIp).</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <!-- Auth-failure spike: repeated security failures from one source IP. -->
+  <rule id="100202" level="10" frequency="6" timeframe="120">
+    <if_matched_sid>100201</if_matched_sid>
+    <same_field>event.SourceIp</same_field>
+    <description>EndpointOps: repeated security/auth failures from $(event.SourceIp) (possible brute force).</description>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- High-impact / destructive actions -> always notable. -->
+  <rule id="100210" level="8">
+    <if_sid>100200</if_sid>
+    <field name="event.Action" type="pcre2">(?i)(restore|uninstall|agent[- ]update|rollout|policy|user created|Datastore encryption key rotated|session secret|revok)</field>
+    <description>EndpointOps: high-impact action ($(event.Action)) by $(event.AdminUsername) from $(event.SourceIp).</description>
+  </rule>
+
+  <!-- Standard enrolment / agent action failures (rogue-enrolment signal). -->
+  <rule id="100211" level="7">
+    <if_sid>100200</if_sid>
+    <field name="event.Category">Standard</field>
+    <field name="event.Result">Failure</field>
+    <description>EndpointOps: standard enrolment/agent action failed from $(event.SourceIp).</description>
+  </rule>
+
+  <!-- Step-up re-authentication failures on the destructive-action gate. -->
+  <rule id="100212" level="7">
+    <if_sid>100200</if_sid>
+    <field name="event.Action" type="pcre2">(?i)step-up re-authentication failed</field>
+    <description>EndpointOps: step-up re-auth failed for $(event.AdminUsername) (destructive-action gate).</description>
+  </rule>
+
+  <!-- An endpoint newly fell back to direct download instead of proxy/cache
+       (false->true transition, forwarded once per fallback episode, not
+       every check-in a chronically-fallback endpoint reports). -->
+  <rule id="100213" level="6">
+    <if_sid>100200</if_sid>
+    <field name="event.Action" type="pcre2">(?i)used direct download fallback instead of proxy/cache</field>
+    <description>EndpointOps: endpoint $(event.AffectedEndpoints) fell back to direct download (proxy/cache unavailable).</description>
+    <group>endpointops_fallback,</group>
+  </rule>
+
+  <!-- Direct-fallback spike: several endpoints newly going direct within a
+       short window, more likely a proxy/cache outage or fleet-wide
+       misconfiguration than isolated per-endpoint flakiness. Deliberately no
+       same_field: this should correlate across DIFFERENT endpoints, unlike
+       the auth-failure spike (100202) which correlates the same source IP. -->
+  <rule id="100214" level="10" frequency="5" timeframe="600">
+    <if_matched_sid>100213</if_matched_sid>
+    <description>EndpointOps: direct-fallback spike -- 5+ endpoints fell back to direct download within 10 minutes (possible proxy/cache outage).</description>
+    <group>endpointops_fallback,</group>
+  </rule>
+
+</group>

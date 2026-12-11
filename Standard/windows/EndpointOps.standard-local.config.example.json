@@ -1,0 +1,100 @@
+{
+  "SchemaVersion": "12.26.07.0.7",
+  "Notes": "Standard-local EndpointOps updater config. Runs the full WinGet updater on a standalone Standard endpoint with no network shares, consuming the same UserPromptRequests queue the tray companion and user prompt write to, and reporting WinGet results to the Standard server using the enrolled agent identity from agent-config.json. Deploy as EndpointOps.config.json in the Standard agent install root.",
+  "LocalRoot": "C:\\ProgramData\\EndpointOpsStandard",
+  "NetworkRoot": "C:\\ProgramData\\EndpointOpsStandard",
+  "ConfigShare": "C:\\ProgramData\\EndpointOpsStandard",
+  "SupportShare": "C:\\ProgramData\\EndpointOpsStandard",
+  "LogShare": "",
+  "StandardAgentConfigPath": "C:\\ProgramData\\EndpointOpsStandard\\agent-config.json",
+  "PowerShell": {
+    "Executable": "powershell.exe",
+    "NoProfile": true,
+    "ExecutionPolicyBypass": true
+  },
+  "ScheduledTask": {
+    "TaskName": "EndpointOps",
+    "TaskPath": "\\EndpointOps\\",
+    "RunAsAccount": "SYSTEM",
+    "RunLevelHighest": true,
+    "Trigger": "Daily",
+    "DailyTime": "03:00",
+    "AtLogon": false,
+    "ExecutionTimeLimitMinutes": 240
+  },
+  "Winget": {
+    "Silent": true,
+    "DisableInteractivity": true,
+    "AcceptPackageAgreements": true,
+    "AcceptSourceAgreements": true,
+    "IncludeUnknown": false,
+    "IncludePinned": false,
+    "UninstallPrevious": false,
+    "AllowReboot": false,
+    "Scope": "machine",
+    "Source": "",
+    "ExecutablePath": "",
+    "ExecutableDiscoveryMode": "ConfiguredPathFirst",
+    "ExtraArgs": []
+  },
+  "UpdateOptions": {
+    "Enabled": true,
+    "PatchWinGetApplications": true,
+    "PatchWindowsUpdate": false,
+    "PatchOtherMicrosoftSoftware": false,
+    "WindowsUpdateMode": "ScanOnly",
+    "OtherMicrosoftSoftwareMode": "ScanOnly",
+    "OnlyApplyNMinusOne": false,
+    "AutoReboot": false,
+    "MaxUpdatesPerRun": 0,
+    "ExternalCommandTimeoutSeconds": 3600
+  },
+  "Pinning": {
+    "Enabled": false
+  },
+  "Uninstall": {
+    "Enabled": false
+  },
+  "RequiredFilesSync": {
+    "Enabled": false
+  },
+  "Compliance": {
+    "Enabled": false
+  },
+  "TrayCompanion": {
+    "Enabled": true,
+    "AllowManualUpdate": true,
+    "AllowStandardUsersToRequestUpdate": true,
+    "MinimumMinutesBetweenManualRuns": 60
+  },
+  "UserPrompt": {
+    "Enabled": true,
+    "RequestQueuePath": "C:\\ProgramData\\EndpointOpsStandard\\UserPromptRequests",
+    "UpdaterTaskName": "EndpointOps",
+    "UpdaterTaskPath": "\\EndpointOps\\",
+    "BestEffortRescheduleTask": true,
+    "StartUpdaterTaskOnUpdate": true,
+    "PostponeMinutes": 240,
+    "MaxSkips": 2,
+    "CountPickDateTimeAsSkip": true,
+    "AllowPickDateTime": true,
+    "RunUpdaterWhenMaxSkipsReached": true,
+    "RestartAfterMaxSkips": false,
+    "RestartCountdownSeconds": 900,
+    "RestartBusinessHoursStart": "08:00",
+    "RestartBusinessHoursEnd": "18:00",
+    "MaxDeferralMinutes": 10080,
+    "RequestProcessorTaskName": "EndpointOpsPromptRequestProcessor",
+    "RequestProcessorTaskPath": "\\EndpointOps\\",
+    "RequestProcessorDailyTime": "02:50",
+    "RequestProcessorIntervalMinutes": 15,
+    "RequestProcessorAtLogon": true,
+    "MaxRequestAgeMinutes": 1440,
+    "MaxRequestsPerRun": 20,
+    "StartRequestProcessorTaskOnUserChoice": true
+  },
+  "Logging": {
+    "CentralLogMode": "Timestamped",
+    "WriteSummaryJson": true
+  }
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run EndpointOps data retention maintenance daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=45m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

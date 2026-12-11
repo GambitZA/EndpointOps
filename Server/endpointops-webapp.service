@@ -1,0 +1,40 @@
+[Unit]
+Description=EndpointOps Server
+Documentation=file:/opt/endpointops-app/README-Server.md
+After=network-online.target endpointops-queue-signer.service
+Wants=network-online.target
+Wants=endpointops-queue-signer.service
+
+[Service]
+Type=simple
+User=endpointops
+Group=endpointops
+ExecStartPre=+/usr/local/sbin/endpointops-resolve-bind-ip /etc/endpointops/EndpointOps.config.json
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/EndpointOpsServer.py --config /etc/endpointops/EndpointOps.config.json
+Restart=on-failure
+RestartSec=10
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/etc/endpointops /var/lib/endpointops-app /var/log/endpointops-app /etc/endpointops-privileged/webapp-secrets
+# Sandbox hardening (parity with endpointops-queue-signer.service). These are
+# the directives verified safe for a non-root Python HTTP service that binds TCP
+# and connects the signer's AF_UNIX socket. Deliberately NOT set here yet, as
+# each can break CPython/C-extension workloads and needs live-systemd
+# verification first: ProtectSystem=strict, SystemCallFilter, MemoryDenyWriteExecute.
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

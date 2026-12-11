@@ -1,0 +1,52 @@
+[Unit]
+Description=EndpointOps Let's Encrypt certificate renewal (ACME HTTP-01)
+Documentation=file:/opt/endpointops-app/README-Server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Runs as the web-app service account, not root. Everything the job reads or
+# writes -- the config, DataDir, CertDir, LogDir and the HTTP-01 challenge
+# directory -- is writable by that account, so a root job here let anything
+# able to write those paths steer root's file writes and chowns through
+# planted symlinks. As endpointops it can do nothing the account cannot
+# already do. The one extra privilege it needs, binding the challenge port
+# (80), is the ambient capability below and nothing else. The issued cert and
+# keys are created owned by endpointops, which is what the web app needs.
+# No-op unless WebServer.TlsMode=letsencrypt and LetsEncrypt.Enabled=true, so
+# it is safe to leave enabled in every deployment.
+User=endpointops
+Group=endpointops
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# A root caller of `EndpointOpsServer.py --run-acme-renew` (an operator under
+# sudo, or the privileged helper's on-demand renewal) does not run the job
+# itself; it starts this unit, and passes --force-acme-renew through this
+# file. /run is writable only by root. Empty by default so the unset variable
+# expands to no argument at all.
+# The account's home is the data directory, which it can write, so a user-site package planted there would be
+# imported by the job. The job needs nothing from user site, so it is switched off.
+Environment=PYTHONNOUSERSITE=1
+Environment=EOPS_ACME_RENEW_ARGS=
+EnvironmentFile=-/run/endpointops-acme-renew.env
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/EndpointOpsServer.py --config /etc/endpointops/EndpointOps.config.json --run-acme-renew $EOPS_ACME_RENEW_ARGS
+# The web app presents a new cert only after it restarts, and this account
+# cannot restart a system unit. After issuing, the job creates the marker
+# below in its RuntimeDirectory; this root step reads nothing but whether
+# that marker exists, and its only action is restarting the web app -- which
+# the service account can already cause by killing its own web process.
+# systemd removes the directory when the unit stops, so a marker never
+# carries over into a later run.
+RuntimeDirectory=endpointops-acme
+RuntimeDirectoryMode=0700
+ExecStartPost=+/bin/sh -c 'if [ -e /run/endpointops-acme/renewed ]; then exec systemctl try-reload-or-restart endpointops-webapp.service; fi'
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+ReadWritePaths=/etc/endpointops /var/lib/endpointops-app /var/log/endpointops-app

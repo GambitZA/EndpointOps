@@ -1,0 +1,2 @@
+PackageId,Enabled,Source,Scope,Reason
+SomeVendor.UnwantedApp,false,winget,machine,Example only - disabled

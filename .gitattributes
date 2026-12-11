@@ -1,0 +1,53 @@
+*.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+*.path text eol=lf
+*.py text eol=lf
+*.cmd text eol=crlf
+*.md text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.html text eol=lf
+*.png binary
+*.ico binary
+*.zip binary
+*.cer binary
+
+# Compiled artifacts that are SIGNED and shipped. Git's content sniffing gets
+# these right today -- it finds NUL bytes and declines to normalise -- but a
+# signed binary should not rest on a heuristic. An explicit `binary` is also
+# what Tests/Validate-SignedArtifactIntegrity.ps1 reads: its hash comparison
+# strips CRLF pairs for anything git checks out as `eol=lf`, and doing that to
+# an ELF or PE file would produce a wrong hash rather than an obvious failure.
+# Same reasoning as `*.ps1 -text` above, one layer down.
+*.exe binary
+Standard/linux/dist/endpointops-broker binary
+
+# Authenticode-signed scripts: signing covers an exact byte sequence, so any
+# git-driven line-ending normalization silently invalidates the signature on
+# every clone/checkout, including the server's own git-pull deploy. -text
+# (not the wider `binary` macro) is enough to stop the byte rewrite while
+# keeping git diff/merge working on these files -- they're the most
+# privileged scripts in the repo and still need normal review visibility.
+#
+# This is repo-wide rather than a list of directories and filenames because
+# Sign-EndpointOpsScripts.ps1 signs every .ps1 it finds, recursively: there
+# is no such thing here as an unsigned .ps1 that could safely be normalized.
+# The previous rules covered Standard/windows/ plus three named root
+# scripts and left everything else on `*.ps1 text eol=crlf`, which is how
+# Server/Deploy-SignedAgents.ps1 -- the script the server itself runs to
+# push agent packages -- ended up guaranteed to lose its signature the
+# moment a Linux host checked it out. Nine release artifacts were in that
+# state; enumerating them again would just rebuild the same trap for the
+# next script that gets signed.
+*.ps1 -text
+
+# Git hooks are executed by sh (Git for Windows ships one), which chokes on
+# CR characters in the shebang and in any quoted path. Force LF regardless of
+# the committer core.autocrlf setting.
+.githooks/* text eol=lf
+
+# Web fonts are binary. Never translate line endings in them.
+*.woff2 binary
+*.woff binary
+*.asc text eol=lf

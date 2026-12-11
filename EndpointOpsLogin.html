@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Baseline CSP. frame-ancestors is omitted because it is ignored in a <meta>; the server sends it as a header. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; object-src 'none'; form-action 'self'" />
+<title>EndpointOps Login</title>
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="shortcut icon" href="/favicon.ico" />
+<!-- Applied before first paint to avoid a dark/light flash; uses the same 'eu-theme' key as Core. -->
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('eu-theme')||'dark';}catch(e){}</script>
+<!-- Skin applied before first paint from the 'eu-skin' key: 'default' and 'deadreckoning' are kept, anything else falls back to Bridge. -->
+<script>try{var s=localStorage.getItem('eu-skin');document.documentElement.dataset.skin=(s==='deadreckoning'||s==='default')?s:'bridge';}catch(e){document.documentElement.dataset.skin='bridge';}</script>
+<style>
+/* Inter, self-hosted (SIL OFL, Assets/fonts/OFL.txt): Latin subsets, variable weight, so one file covers every weight.
+   font-display:swap so a slow font never blocks first paint. */
+@font-face{
+  font-family:'Inter';
+  font-style:normal;
+  font-weight:100 900;
+  font-display:swap;
+  src:url('/Assets/fonts/inter-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face{
+  font-family:'Inter';
+  font-style:normal;
+  font-weight:100 900;
+  font-display:swap;
+  src:url('/Assets/fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+</style>
+<style>
+
+:root{color-scheme:dark;--bg:#19191b;--surface:#232326;--surface2:#28282b;--text:#e8e8ea;--muted:#a1a1a6;--line:#38383c;--accent:#3b82f6;--bad:#f43f5e;--good:#10b981;--font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+/* Light palette; same variable names as the Core console. */
+:root[data-theme="light"]{color-scheme:light;--bg:#f4f4f6;--surface:#ffffff;--surface2:#eaeaed;--text:#1c1c1e;--muted:#55555c;--line:#d7d7dc;--accent:#2563eb}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+*{box-sizing:border-box}body{font-family:var(--font);margin:0;background:radial-gradient(circle at top left,rgba(59,130,246,.18),transparent 32rem),linear-gradient(180deg,var(--bg),#1e1e20);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}.card{width:100%;max-width:430px;background:rgba(35,35,38,.96);border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:0 24px 70px rgba(0,0,0,.38)}h1{font-size:20px;margin:0 0 6px;letter-spacing:-.01em}.sub{color:var(--muted);margin:0 0 18px;line-height:1.4}.row{margin:12px 0}label{display:block;font-weight:650;margin-bottom:6px;color:var(--text);font-size:12px}input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface2);color:var(--text)}input:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.14)}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}button{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--text);cursor:pointer}button.primary{background:#2563eb;border-color:var(--accent);color:#fff}.status{padding:9px 10px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);margin-top:12px;white-space:pre-wrap;color:var(--muted)}.status.bad{background:rgba(244,63,94,.08);border-color:rgba(244,63,94,.25);color:#fecdd3}.status.good{background:rgba(16,185,129,.08);border-color:rgba(16,185,129,.25);color:#a7f3d0}.small{font-size:12px;color:var(--muted);line-height:1.4}.hidden{display:none}
+
+
+body{display:grid;grid-template-columns:minmax(360px,1fr) 460px;align-items:stretch;justify-content:stretch;padding:0;background:#19191b}.hero h2{font-size:28px;max-width:560px;margin:0 0 14px;letter-spacing:-.035em}.hero p{color:var(--muted);max-width:620px;line-height:1.55}.trustGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:24px}.trustCard{border:1px solid var(--line);background:rgba(35,35,38,.62);border-radius:10px;padding:12px}.trustCard b{display:block;margin-bottom:4px}.loginPane{display:flex;align-items:center;justify-content:center;padding:32px}.card{max-width:390px;border-radius:10px;box-shadow:none}@media(max-width:900px){body{grid-template-columns:1fr}.hero{display:none}.loginPane{min-height:100vh}}
+
+
+button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.loginCard,.loginPanel{min-width:0}input{width:100%}
+
+/* MFA enrollment/verification */
+.mfaSecret{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;font-size:15px;letter-spacing:.06em;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;word-break:break-all;user-select:all}
+.codeInput{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;font-size:20px;letter-spacing:.3em;text-align:center}
+.backupCodes{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;font-size:13px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.warnNote{background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.28);color:#fde68a;border-radius:8px;padding:8px 10px;margin:10px 0;font-size:12px;line-height:1.4}
+/* ===========================================================================
+   SKIN: Dead Reckoning (sign-in page)
+
+   Scoped to :root[data-skin="deadreckoning"], selected by the bootstrap in the
+   head from the 'eu-skin' key. With another skin selected this block is inert.
+
+   Chrome is held at zero hue so the only colour on screen is a status: a
+   failed sign-in reads as the one red thing on the page.
+   =========================================================================== */
+:root[data-skin="deadreckoning"]:not([data-theme="light"]){
+  color-scheme:dark;
+  --bg:#0d0d0d;--surface:#141414;--surface2:#1a1a1a;--surface3:#242424;
+  --text:#f0f0f0;--muted:#a0a0a0;--line:#282828;--line2:#3a3a3a;
+  --accent:#f0f0f0;--onaccent:#0d0d0d;
+  --good:#1f9e7e;--warn:#b5851c;--bad:#dd3f60;
+  --good-ink:#45c9a4;--warn-ink:#e0ab3e;--bad-ink:#f4788f;
+  --good-bg:rgba(31,158,126,.13);--good-ed:rgba(31,158,126,.38);
+  --warn-bg:rgba(181,133,28,.15);--warn-ed:rgba(181,133,28,.40);
+  --bad-bg:rgba(221,63,96,.14);--bad-ed:rgba(221,63,96,.44);
+  --focus-ring:0 0 0 3px rgba(240,240,240,.14);
+  --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+:root[data-skin="deadreckoning"][data-theme="light"]{
+  color-scheme:light;
+  --bg:#f2f2f2;--surface:#ffffff;--surface2:#fafafa;--surface3:#f0f0f0;
+  --text:#141414;--muted:#565656;--line:#e2e2e2;--line2:#cbcbcb;
+  --accent:#141414;--onaccent:#ffffff;
+  --good:#0b7a5e;--warn:#9c6b00;--bad:#b3123c;
+  --good-ink:#07604a;--warn-ink:#7d5600;--bad-ink:#980f33;
+  --good-bg:rgba(11,122,94,.10);--good-ed:rgba(11,122,94,.32);
+  --warn-bg:rgba(156,107,0,.10);--warn-ed:rgba(156,107,0,.34);
+  --bad-bg:rgba(179,18,60,.09);--bad-ed:rgba(179,18,60,.34);
+  --focus-ring:0 0 0 3px rgba(20,20,20,.12);
+  --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+:root[data-skin="deadreckoning"] body{background:var(--bg)}
+:root[data-skin="deadreckoning"] .hero{background:var(--surface);
+  border-right-color:var(--line)}
+:root[data-skin="deadreckoning"] .card{background:var(--surface);border-color:var(--line);
+  box-shadow:none}
+:root[data-skin="deadreckoning"] .trustCard{background:var(--surface2);border-color:var(--line)}
+:root[data-skin="deadreckoning"] button.primary{background:var(--accent);
+  border-color:var(--accent);color:var(--onaccent);font-weight:600}
+:root[data-skin="deadreckoning"] button:hover{border-color:var(--line2)}
+:root[data-skin="deadreckoning"] input:focus,
+:root[data-skin="deadreckoning"] select:focus{border-color:var(--line2);
+  box-shadow:var(--focus-ring)}
+:root[data-skin="deadreckoning"] .status.good{background:var(--good-bg);
+  border-color:var(--good-ed);color:var(--good-ink)}
+:root[data-skin="deadreckoning"] .status.bad{background:var(--bad-bg);
+  border-color:var(--bad-ed);color:var(--bad-ink)}
+:root[data-skin="deadreckoning"] .warnNote{background:var(--warn-bg);
+  border-color:var(--warn-ed);color:var(--warn-ink)}
+/* --- login hero --- */
+:root{--hero-panel:#0d0d0f;--hero-ln:#232329;--hero-ln2:#32323a;
+  --hero-t0:#f4f4f7;--hero-t1:#a0a0aa;--hero-t2:#6a6a74;
+  --glow1:rgba(79,125,255,.58);--glow2:rgba(123,92,255,.40)}
+:root[data-theme="light"]{--hero-panel:#ffffff;--hero-ln:#e2e4e9;--hero-ln2:#cfd2da;
+  --hero-t0:#15161a;--hero-t1:#5c6070;--hero-t2:#878c9c;
+  --glow1:rgba(79,125,255,.20);--glow2:rgba(123,92,255,.14)}
+
+
+/* Hero: centred copy. */
+.hero{position:relative;overflow:hidden;border-right:1px solid var(--hero-ln);display:flex;flex-direction:column;
+  padding:40px 48px 26px;background:var(--hero-panel)}
+.hero::before{content:'';position:absolute;left:50%;top:clamp(-150px,-9vh,-40px);
+  width:min(760px,88%);aspect-ratio:1;transform:translateX(-50%);
+  background:radial-gradient(ellipse at center,var(--glow1) 0%,var(--glow2) 30%,
+    rgba(79,125,255,.06) 55%,transparent 78%);
+  filter:blur(26px);pointer-events:none}
+.hero > *{position:relative}
+
+.heroBody{flex:1;min-height:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;gap:0}
+
+.lockup{display:flex;align-items:center;justify-content:center;gap:15px;margin-bottom:26px}
+.lockup svg{width:clamp(54px,6.7vw,88px);height:auto;flex:none;
+  filter:drop-shadow(0 7px 20px rgba(10,22,60,.55))}
+.wordmark{font:700 clamp(40px,6.4vw,76px)/1 var(--font);letter-spacing:-.045em}
+
+/* One line; the clamp keeps the full phrase inside the hero at every width. */
+.hero h1{margin:0 0 15px;white-space:nowrap;
+  font:600 clamp(17px,2.35vw,33px)/1.22 var(--font);letter-spacing:-.03em}
+.hero .lede{margin:0;color:var(--hero-t1);max-width:62ch;text-wrap:balance;
+  font-size:14.5px;line-height:1.6}
+
+/* The six-step operating loop. data-nodes="linked" draws a connecting line between same-row cards. */
+.nodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;width:min(100%,940px);margin-top:clamp(26px,4.5vh,50px)}
+.node{text-align:center;display:flex;flex-direction:column;align-items:center}
+.node .mark{position:relative;width:100%;height:38px;display:flex;
+  align-items:center;justify-content:center;margin-bottom:12px}
+.node .mark i{width:36px;height:36px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 4px rgba(79,125,255,.16);flex:none;position:relative;z-index:1;
+  display:flex;align-items:center;justify-content:center;font-style:normal;color:var(--onaccent,#fff)}
+.node .mark i svg{width:21px;height:21px}
+/* Each step's orb has its own hue and glow; fills stay light so the dark glyph keeps its contrast. */
+.node .mark i{background:var(--orb);color:#0b0b10;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--orb) 22%,transparent),
+             0 0 16px 2px color-mix(in srgb,var(--orb) 55%,transparent)}
+.node:nth-child(1){--orb:#f4f4f7}
+.node:nth-child(2){--orb:#6ea8ff}
+.node:nth-child(3){--orb:#ffa24a}
+.node:nth-child(4){--orb:#b48cff}
+.node:nth-child(5){--orb:#aab0bc}
+.node:nth-child(6){--orb:#4ade80}
+.node b{font:600 13.5px/1.3 var(--font);letter-spacing:-.01em;margin-bottom:6px}
+.node span{color:var(--hero-t1);font-size:12px;line-height:1.5;max-width:24ch;text-wrap:balance}
+
+/* The connector, only in "linked" mode. */
+:root[data-nodes="linked"] .node .mark::before{content:'';position:absolute;
+  top:50%;left:-50%;right:50%;height:1px;background:var(--hero-ln2)}
+:root[data-nodes="linked"] .node:nth-child(3n+1) .mark::before{display:none}
+:root[data-nodes="linked"] .node .mark::after{content:'';position:absolute;
+  top:50%;left:50%;right:-50%;height:1px;background:var(--hero-ln2)}
+:root[data-nodes="linked"] .node:nth-child(3n) .mark::after{display:none}
+/* In "separate" mode each capability gets its own enclosure instead. */
+:root[data-nodes="separate"] .node{border:1px solid var(--hero-ln);border-radius:10px;
+  padding:16px 14px 18px;background:rgba(10,10,14,.42);backdrop-filter:blur(3px)}
+:root[data-theme="light"][data-nodes="separate"] .node{background:rgba(255,255,255,.72)}
+
+.tagline{margin:clamp(24px,4vh,42px) 0 0;text-align:center;text-wrap:balance;
+  font:500 clamp(14px,1.45vw,19px)/1.45 var(--font);letter-spacing:-.015em;color:var(--hero-t0)}
+.tagline em{font-style:normal;color:var(--hero-t1)}
+.imprint{margin-top:22px;font:500 11px/1 ui-monospace,Consolas,monospace;color:var(--hero-t1);letter-spacing:.02em;opacity:.75}
+
+/* ---- sign-in rail ---- */
+
+
+
+
+.fld{margin-bottom:13px}
+.fld label{display:block;font:500 11.5px/1 var(--font);color:var(--hero-t1);margin-bottom:6px}
+.fld input,.fld select{width:100%;padding:9px 10px;border:1px solid var(--hero-ln);
+  border-radius:7px;background:var(--bg);color:var(--hero-t0);font:400 13px var(--font)}
+:root[data-theme="light"] .fld input,:root[data-theme="light"] .fld select{background:#fff}
+.fld input:focus,.fld select:focus{outline:0;border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(79,125,255,.16)}
+.btnPri{width:100%;margin-top:8px;padding:10px 12px;border:1px solid var(--accent);
+  border-radius:7px;background:var(--accent);color:#fff;cursor:pointer;
+  font:600 13px var(--font)}
+.btnPri:hover{background:#4471f0}
+
+@media(max-width:1080px){
+  .nodes{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  :root[data-nodes="linked"] .node:nth-child(3n+1) .mark::before,
+  :root[data-nodes="linked"] .node:nth-child(3n) .mark::after{display:revert}
+  :root[data-nodes="linked"] .node:nth-child(odd) .mark::before{display:none}
+  :root[data-nodes="linked"] .node:nth-child(even) .mark::after{display:none}
+  :root[data-nodes="linked"] .node .mark::before,
+  :root[data-nodes="linked"] .node .mark::after{display:none}
+}
+
+/* The six steps of the operating loop as separated cards. */
+:root .node{border:1px solid var(--hero-ln);border-radius:10px;
+  padding:16px 14px 18px;background:rgba(10,10,14,.42);backdrop-filter:blur(3px)}
+:root[data-theme="light"] .node{background:rgba(255,255,255,.72)}
+.helpLine{margin:14px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted)}
+.helpLine a{color:var(--text)}
+.helpLine.hidden{display:none}
+
+/* ===========================================================================
+   SKIN: Bridge (sign-in page)
+
+   Scoped to :root[data-skin="bridge"], the same attribute Core uses, so with
+   another skin selected this block is inert. Same tokens as the console:
+   flat surfaces, hairline borders, 12px type, no shadows. The hero keeps the
+   product's own artwork; only the sign-in side and the surrounding bars
+   change.
+   =========================================================================== */
+.bTop,.bFoot{display:none}
+:root[data-skin="bridge"]{--surface:#212124;--surface2:#28282b;--line:#38383c;--hair:rgba(255,255,255,.075);
+  --line2:#7d7d85;--faint:#9e9ea4;--accent:#2563eb;--accent2:#1d4ed8;--link:#6ca2f9;--ring:#8ab4ff;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+:root[data-skin="bridge"][data-theme="light"]{--surface:#ffffff;--surface2:#eaeaed;--line:#d7d7dc;--hair:rgba(0,0,0,.1);
+  --line2:#7f7f87;--faint:#5e5e64;--link:#1250d4;--ring:#1d4ed8}
+:root[data-skin="bridge"] body{height:100vh;font-size:12px;line-height:1.45;background:var(--bg);
+  grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:38px minmax(0,1fr) 22px;
+  grid-template-areas:"top top" "hero pane" "foot foot"}
+:root[data-skin="bridge"] *{box-shadow:none}
+:root[data-skin="bridge"] :focus-visible{outline-color:var(--ring)}
+:root[data-skin="bridge"] .bTop{grid-area:top;display:flex;align-items:center;gap:8px;padding:0 10px;
+  border-bottom:1px solid var(--hair);font-size:13px;font-weight:600;letter-spacing:.01em}
+:root[data-skin="bridge"] .bTop svg{width:22px;height:22px;flex:none}
+:root[data-skin="bridge"] .bTop i{font-style:normal;color:var(--muted);font-weight:400}
+:root[data-skin="bridge"] .bFoot{grid-area:foot;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;
+  border-top:1px solid var(--hair);font:11px var(--mono);color:var(--faint)}
+:root[data-skin="bridge"] .hero{grid-area:hero;min-width:0;min-height:0;overflow:auto;border-right-color:var(--hair)}
+:root[data-skin="bridge"] .hero .imprint{display:none}
+:root[data-skin="bridge"] .loginPane{grid-area:pane;min-height:0;padding:24px;overflow:auto}
+:root[data-skin="bridge"] .card{max-width:340px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px}
+:root[data-skin="bridge"] .card h1{font-size:15px;font-weight:650;letter-spacing:-.01em;margin:0 0 2px}
+:root[data-skin="bridge"] .sub{margin:0 0 16px;font-size:12px}
+:root[data-skin="bridge"] label{font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px}
+:root[data-skin="bridge"] input,:root[data-skin="bridge"] select{height:32px;min-height:0;padding:0 9px;border-radius:6px;
+  background:var(--bg);font:12px var(--font)}
+:root[data-skin="bridge"] input:focus,:root[data-skin="bridge"] select:focus{border-color:var(--ring);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--ring) 28%,transparent) !important}
+:root[data-skin="bridge"] button{height:32px;min-height:0;border-radius:6px;font:500 12px var(--font)}
+:root[data-skin="bridge"] button:hover{border-color:var(--line2)}
+:root[data-skin="bridge"] button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+:root[data-skin="bridge"] button.primary:hover{background:var(--accent2);border-color:var(--accent2)}
+:root[data-skin="bridge"] .actions{display:grid;grid-template-columns:1fr;gap:6px;margin-top:6px}
+:root[data-skin="bridge"] .actions button{width:100%}
+:root[data-skin="bridge"] .codeInput{height:40px;font-size:18px}
+:root[data-skin="bridge"] .mfaSecret,:root[data-skin="bridge"] .backupCodes{border-radius:6px;background:var(--bg);font-size:12px}
+:root[data-skin="bridge"] .status{padding:7px 9px;border-radius:6px;background:var(--bg);font-size:11.5px}
+:root[data-skin="bridge"] .status.bad{background:color-mix(in srgb,var(--bad) 9%,transparent);
+  border-color:color-mix(in srgb,var(--bad) 45%,transparent);color:var(--bad)}
+:root[data-skin="bridge"] .status.good{background:color-mix(in srgb,var(--good) 9%,transparent);
+  border-color:color-mix(in srgb,var(--good) 40%,transparent);color:var(--good)}
+:root[data-skin="bridge"] .helpLine{font-size:11.5px}
+:root[data-skin="bridge"] .helpLine a{color:var(--link)}
+@media(max-width:900px){:root[data-skin="bridge"] body{grid-template-columns:1fr;grid-template-areas:"top" "pane" "foot"}
+  :root[data-skin="bridge"] .hero{display:none}}
+</style>
+</head>
+<body>
+  <header class="bTop"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#b2b5bb" d="M32 3.2c-3 2.8-10 7-20.2 9.4-1.1.3-1.8 1.2-1.8 2.4v17c0 10 14 23 22 27c8-4 22-17 22-27V15c0-1.2-.7-2.1-1.8-2.4C42 10.2 35 6 32 3.2Z"/><path fill="#021e62" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2 5.8-3.4 17.6-14.6 17.6-23.2v-15c-8.5-2.1-14.6-5.6-17.6-8Z"/><path fill="#2479d2" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2Z"/></svg><span>EndpointOps</span><i>/</i><span>Sign in</span></header>
+  <section class="hero">
+    <div class="heroBody">
+      <div class="lockup">
+        <!-- The product shield as SVG, so it stays sharp at hero size on high-DPI displays. -->
+        <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="rim" x1="16" y1="4" x2="48" y2="60" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ffffff"/><stop offset=".3" stop-color="#dcdfe4"/>
+              <stop offset=".62" stop-color="#b2b5bb"/><stop offset="1" stop-color="#7c7f86"/>
+            </linearGradient>
+            <linearGradient id="faceL" x1="22" y1="9" x2="22" y2="56" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#4a97e6"/><stop offset=".5" stop-color="#2479d2"/>
+              <stop offset="1" stop-color="#14529e"/>
+            </linearGradient>
+            <linearGradient id="faceR" x1="41" y1="9" x2="41" y2="56" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#1a3789"/><stop offset=".5" stop-color="#021e62"/>
+              <stop offset="1" stop-color="#001542"/>
+            </linearGradient>
+            <linearGradient id="sheen" x1="32" y1="9" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ffffff" stop-opacity=".30"/>
+              <stop offset="1" stop-color="#ffffff" stop-opacity=".05"/>
+            </linearGradient>
+          </defs>
+          <path fill="url(#rim)" d="M32 3.2c-3 2.8-10 7-20.2 9.4-1.1.3-1.8 1.2-1.8 2.4v17c0 10 14 23 22 27c8-4 22-17 22-27V15c0-1.2-.7-2.1-1.8-2.4C42 10.2 35 6 32 3.2Z"/>
+          <!-- Dark half, then the lit half overlaid up to the centre line. -->
+          <path fill="url(#faceR)" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2 5.8-3.4 17.6-14.6 17.6-23.2v-15c-8.5-2.1-14.6-5.6-17.6-8Z"/>
+          <path fill="url(#faceL)" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2Z"/>
+          <!-- Glass sheen across the upper half. -->
+          <path fill="url(#sheen)" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v8.8c3.9 2.6 10.3 4.3 17.6 4.3s13.7-1.7 17.6-4.3v-8.8c-8.5-2.1-14.6-5.6-17.6-8Z"/>
+          <!-- Narrow lighter band immediately right of the division. -->
+          <path fill="#2b55a2" fill-opacity=".5" d="M32 8.4v46.2c1.5-.9 3-1.9 4.4-3V11.6c-1.6-1-3.1-2.1-4.4-3.2Z"/>
+        </svg>
+        <span class="wordmark">EndpointOps</span>
+      </div>
+
+      <h1>Security first. Features second.</h1>
+      <div class="nodes" data-nodes="linked">
+        <div class="node">
+          <span class="mark"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></i></span>
+          <b>Define</b>
+          <span>You write the policy once. Before it ships, you can see exactly which machines it touches and how.</span>
+        </div>
+        <div class="node">
+          <span class="mark"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></i></span>
+          <b>Observe</b>
+          <span>Every machine reports what's installed, what changed, what's missing. No remote session needed to find out.</span>
+        </div>
+        <div class="node">
+          <span class="mark"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></i></span>
+          <b>Detect</b>
+          <span>A CVE lands and the fleet gets checked against it that day, not during the next audit.</span>
+        </div>
+        <div class="node">
+          <span class="mark"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></i></span>
+          <b>Conform</b>
+          <span>Anything that's drifted gets pulled back into line automatically.</span>
+        </div>
+        <div class="node">
+          <span class="mark"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></i></span>
+          <b>Verify</b>
+          <span>Every change leaves a record you can pull in the review, even for a machine that's gone.</span>
+        </div>
+        <div class="node">
+          <span class="mark"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg></i></span>
+          <b>Repeat</b>
+          <span>The cycle is repeated, autonomously, ensuring endpoints that drift continuously return to a desired state.</span>
+        </div>
+      </div>
+
+      <p class="tagline">You define the box. <em>EndpointOps keeps everything in it.</em></p>
+    </div>
+
+    <div class="imprint"><span>EndpointOps v26.12.11</span> &middot; &copy; 2026</div>
+  </section>
+  <section class="loginPane">
+  <main class="card">
+    <h1 id="title">EndpointOps</h1>
+    <p class="sub" id="message">Sign in</p>
+
+    <!-- method=post/action=# on each credential form: submission goes through the onsubmit handlers via fetch(),
+         and the explicit method stops a native fallback submit from putting the password or MFA code in the URL. -->
+    <form id="loginForm" method="post" action="#">
+      <div class="row"><label for="provider">Sign-in method</label><select id="provider"><option value="auto">Auto</option><option value="local">Local account</option><option value="ldap">Active Directory / LDAP</option></select></div>
+      <div class="row"><label for="username">Username</label><input id="username" autocomplete="username" required maxlength="256" /></div>
+      <div class="row"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="1024" /></div>
+      <div class="actions"><button class="primary" type="submit">Sign in</button><button type="button" id="ssoBtn" class="hidden">Sign in with SSO</button></div>
+      <p class="helpLine"><a href="#" id="loginHelpToggle">Need help signing in?</a></p>
+      <div id="loginHelpText" class="helpLine hidden">Locked out, or lost access to your
+        authenticator app? Whoever manages this server can reset a local account&rsquo;s
+        password or MFA enrollment from the server console &mdash; see the
+        &ldquo;Login and MFA&rdquo; section of HOW-TO-GUIDES.md.</div>
+    </form>
+
+    <form id="mfaSetupForm" class="hidden" method="post" action="#">
+      <p class="small">This local account requires an authenticator app: Google Authenticator, Microsoft Authenticator, Bitwarden, 1Password, Authy, or any other app that supports standard TOTP codes.</p>
+      <p class="small"><b>Option 1 &mdash; scan:</b> point your authenticator app's camera at this code.</p>
+      <div id="mfaQr" style="display:flex;justify-content:center;padding:10px;background:#fff;border-radius:8px;margin:8px 0"></div>
+      <p class="small">On this device: <a id="mfaOtpauthLink" href="#" rel="noopener">set up directly</a> instead of scanning the code.</p>
+      <p class="small"><b>Option 2 &mdash; enter manually:</b> add a new account and paste this key when asked for a "setup key" or "manual entry" secret:</p>
+      <div class="mfaSecret" id="mfaSecretText"></div>
+      <div class="row"><label for="mfaSetupCode">Enter the 6-digit code from your app to confirm</label><input id="mfaSetupCode" class="codeInput" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" required /></div>
+      <div class="actions"><button class="primary" type="submit">Confirm and finish setup</button><button type="button" id="mfaSetupCancel">Cancel, sign in again</button></div>
+    </form>
+
+    <form id="mfaVerifyForm" class="hidden" method="post" action="#">
+      <p class="small">Enter the 6-digit code from your authenticator app.</p>
+      <div class="row"><label for="mfaVerifyCode">Authentication code or backup code</label><input id="mfaVerifyCode" class="codeInput" pattern="[0-9a-fA-F\-]*" maxlength="21" autocomplete="one-time-code" required /></div>
+      <p class="small">No device? Use a backup code instead of the 6-digit code.</p>
+      <div class="actions"><button class="primary" type="submit">Verify</button><button type="button" id="mfaVerifyCancel">Cancel, sign in again</button></div>
+    </form>
+
+    <div id="backupCodesBlock" class="hidden">
+      <p class="small"><b>Save these one-time backup codes now.</b> Each can be used once instead of a 6-digit code if you lose access to your authenticator app. They will not be shown again.</p>
+      <div class="backupCodes" id="backupCodesList"></div>
+      <div class="warnNote">Store these somewhere safe. Anyone with a backup code and your password can sign in as you.</div>
+      <div class="actions"><button id="backupCodesCopyAll" type="button">Copy all codes</button><button id="backupCodesDownload" type="button">Download as .txt</button><button class="primary" id="backupCodesContinue">I've saved these, continue</button></div>
+    </div>
+
+    <div id="status" class="status">Loading sign-in options...</div>
+  </main>
+  </section>
+  <footer class="bFoot"><span>EndpointOps v26.12.11</span></footer>
+<script>
+/* Vendored: QRCode for JavaScript (https://github.com/davidshimjs/qrcodejs), MIT license, Copyright (c) 2009 Kazuhiko Arase.
+   Embedded verbatim so QR generation happens client-side with no external/CDN dependency. */
+/**
+ * @fileoverview
+ * - Using the 'QRCode for Javascript library'
+ * - Fixed dataset of 'QRCode for Javascript library' for support full-spec.
+ * - this library has no dependencies.
+ * 
+ * @author davidshimjs
+ * @see <a href="http://www.d-project.com/" target="_blank">http://www.d-project.com/</a>
+ * @see <a href="http://jeromeetienne.github.com/jquery-qrcode/" target="_blank">http://jeromeetienne.github.com/jquery-qrcode/</a>
+ */
+var QRCode;
+
+(function () {
+	//---------------------------------------------------------------------
+	// QRCode for JavaScript
+	//
+	// Copyright (c) 2009 Kazuhiko Arase
+	//
+	// URL: http://www.d-project.com/
+	//
+	// Licensed under the MIT license:
+	//   http://www.opensource.org/licenses/mit-license.php
+	//
+	// The word "QR Code" is registered trademark of 
+	// DENSO WAVE INCORPORATED
+	//   http://www.denso-wave.com/qrcode/faqpatent-e.html
+	//
+	//---------------------------------------------------------------------
+	function QR8bitByte(data) {
+		this.mode = QRMode.MODE_8BIT_BYTE;
+		this.data = data;
+		this.parsedData = [];
+
+		// Added to support UTF-8 Characters
+		for (var i = 0, l = this.data.length; i < l; i++) {
+			var byteArray = [];
+			var code = this.data.charCodeAt(i);
+
+			if (code > 0x10000) {
+				byteArray[0] = 0xF0 | ((code & 0x1C0000) >>> 18);
+				byteArray[1] = 0x80 | ((code & 0x3F000) >>> 12);
+				byteArray[2] = 0x80 | ((code & 0xFC0) >>> 6);
+				byteArray[3] = 0x80 | (code & 0x3F);
+			} else if (code > 0x800) {
+				byteArray[0] = 0xE0 | ((code & 0xF000) >>> 12);
+				byteArray[1] = 0x80 | ((code & 0xFC0) >>> 6);
+				byteArray[2] = 0x80 | (code & 0x3F);
+			} else if (code > 0x80) {
+				byteArray[0] = 0xC0 | ((code & 0x7C0) >>> 6);
+				byteArray[1] = 0x80 | (code & 0x3F);
+			} else {
+				byteArray[0] = code;
+			}
+
+			this.parsedData.push(byteArray);
+		}
+
+		this.parsedData = Array.prototype.concat.apply([], this.parsedData);
+
+		if (this.parsedData.length != this.data.length) {
+			this.parsedData.unshift(191);
+			this.parsedData.unshift(187);
+			this.parsedData.unshift(239);
+		}
+	}
+
+	QR8bitByte.prototype = {
+		getLength: function (buffer) {
+			return this.parsedData.length;
+		},
+		write: function (buffer) {
+			for (var i = 0, l = this.parsedData.length; i < l; i++) {
+				buffer.put(this.parsedData[i], 8);
+			}
+		}
+	};
+
+	function QRCodeModel(typeNumber, errorCorrectLevel) {
+		this.typeNumber = typeNumber;
+		this.errorCorrectLevel = errorCorrectLevel;
+		this.modules = null;
+		this.moduleCount = 0;
+		this.dataCache = null;
+		this.dataList = [];
+	}
+
+	QRCodeModel.prototype={addData:function(data){var newData=new QR8bitByte(data);this.dataList.push(newData);this.dataCache=null;},isDark:function(row,col){if(row<0||this.moduleCount<=row||col<0||this.moduleCount<=col){throw new Error(row+","+col);}
+	return this.modules[row][col];},getModuleCount:function(){return this.moduleCount;},make:function(){this.makeImpl(false,this.getBestMaskPattern());},makeImpl:function(test,maskPattern){this.moduleCount=this.typeNumber*4+17;this.modules=new Array(this.moduleCount);for(var row=0;row<this.moduleCount;row++){this.modules[row]=new Array(this.moduleCount);for(var col=0;col<this.moduleCount;col++){this.modules[row][col]=null;}}
+	this.setupPositionProbePattern(0,0);this.setupPositionProbePattern(this.moduleCount-7,0);this.setupPositionProbePattern(0,this.moduleCount-7);this.setupPositionAdjustPattern();this.setupTimingPattern();this.setupTypeInfo(test,maskPattern);if(this.typeNumber>=7){this.setupTypeNumber(test);}
+	if(this.dataCache==null){this.dataCache=QRCodeModel.createData(this.typeNumber,this.errorCorrectLevel,this.dataList);}
+	this.mapData(this.dataCache,maskPattern);},setupPositionProbePattern:function(row,col){for(var r=-1;r<=7;r++){if(row+r<=-1||this.moduleCount<=row+r)continue;for(var c=-1;c<=7;c++){if(col+c<=-1||this.moduleCount<=col+c)continue;if((0<=r&&r<=6&&(c==0||c==6))||(0<=c&&c<=6&&(r==0||r==6))||(2<=r&&r<=4&&2<=c&&c<=4)){this.modules[row+r][col+c]=true;}else{this.modules[row+r][col+c]=false;}}}},getBestMaskPattern:function(){var minLostPoint=0;var pattern=0;for(var i=0;i<8;i++){this.makeImpl(true,i);var lostPoint=QRUtil.getLostPoint(this);if(i==0||minLostPoint>lostPoint){minLostPoint=lostPoint;pattern=i;}}
+	return pattern;},createMovieClip:function(target_mc,instance_name,depth){var qr_mc=target_mc.createEmptyMovieClip(instance_name,depth);var cs=1;this.make();for(var row=0;row<this.modules.length;row++){var y=row*cs;for(var col=0;col<this.modules[row].length;col++){var x=col*cs;var dark=this.modules[row][col];if(dark){qr_mc.beginFill(0,100);qr_mc.moveTo(x,y);qr_mc.lineTo(x+cs,y);qr_mc.lineTo(x+cs,y+cs);qr_mc.lineTo(x,y+cs);qr_mc.endFill();}}}
+	return qr_mc;},setupTimingPattern:function(){for(var r=8;r<this.moduleCount-8;r++){if(this.modules[r][6]!=null){continue;}
+	this.modules[r][6]=(r%2==0);}
+	for(var c=8;c<this.moduleCount-8;c++){if(this.modules[6][c]!=null){continue;}
+	this.modules[6][c]=(c%2==0);}},setupPositionAdjustPattern:function(){var pos=QRUtil.getPatternPosition(this.typeNumber);for(var i=0;i<pos.length;i++){for(var j=0;j<pos.length;j++){var row=pos[i];var col=pos[j];if(this.modules[row][col]!=null){continue;}
+	for(var r=-2;r<=2;r++){for(var c=-2;c<=2;c++){if(r==-2||r==2||c==-2||c==2||(r==0&&c==0)){this.modules[row+r][col+c]=true;}else{this.modules[row+r][col+c]=false;}}}}}},setupTypeNumber:function(test){var bits=QRUtil.getBCHTypeNumber(this.typeNumber);for(var i=0;i<18;i++){var mod=(!test&&((bits>>i)&1)==1);this.modules[Math.floor(i/3)][i%3+this.moduleCount-8-3]=mod;}
+	for(var i=0;i<18;i++){var mod=(!test&&((bits>>i)&1)==1);this.modules[i%3+this.moduleCount-8-3][Math.floor(i/3)]=mod;}},setupTypeInfo:function(test,maskPattern){var data=(this.errorCorrectLevel<<3)|maskPattern;var bits=QRUtil.getBCHTypeInfo(data);for(var i=0;i<15;i++){var mod=(!test&&((bits>>i)&1)==1);if(i<6){this.modules[i][8]=mod;}else if(i<8){this.modules[i+1][8]=mod;}else{this.modules[this.moduleCount-15+i][8]=mod;}}
+	for(var i=0;i<15;i++){var mod=(!test&&((bits>>i)&1)==1);if(i<8){this.modules[8][this.moduleCount-i-1]=mod;}else if(i<9){this.modules[8][15-i-1+1]=mod;}else{this.modules[8][15-i-1]=mod;}}
+	this.modules[this.moduleCount-8][8]=(!test);},mapData:function(data,maskPattern){var inc=-1;var row=this.moduleCount-1;var bitIndex=7;var byteIndex=0;for(var col=this.moduleCount-1;col>0;col-=2){if(col==6)col--;while(true){for(var c=0;c<2;c++){if(this.modules[row][col-c]==null){var dark=false;if(byteIndex<data.length){dark=(((data[byteIndex]>>>bitIndex)&1)==1);}
+	var mask=QRUtil.getMask(maskPattern,row,col-c);if(mask){dark=!dark;}
+	this.modules[row][col-c]=dark;bitIndex--;if(bitIndex==-1){byteIndex++;bitIndex=7;}}}
+	row+=inc;if(row<0||this.moduleCount<=row){row-=inc;inc=-inc;break;}}}}};QRCodeModel.PAD0=0xEC;QRCodeModel.PAD1=0x11;QRCodeModel.createData=function(typeNumber,errorCorrectLevel,dataList){var rsBlocks=QRRSBlock.getRSBlocks(typeNumber,errorCorrectLevel);var buffer=new QRBitBuffer();for(var i=0;i<dataList.length;i++){var data=dataList[i];buffer.put(data.mode,4);buffer.put(data.getLength(),QRUtil.getLengthInBits(data.mode,typeNumber));data.write(buffer);}
+	var totalDataCount=0;for(var i=0;i<rsBlocks.length;i++){totalDataCount+=rsBlocks[i].dataCount;}
+	if(buffer.getLengthInBits()>totalDataCount*8){throw new Error("code length overflow. ("
+	+buffer.getLengthInBits()
+	+">"
+	+totalDataCount*8
+	+")");}
+	if(buffer.getLengthInBits()+4<=totalDataCount*8){buffer.put(0,4);}
+	while(buffer.getLengthInBits()%8!=0){buffer.putBit(false);}
+	while(true){if(buffer.getLengthInBits()>=totalDataCount*8){break;}
+	buffer.put(QRCodeModel.PAD0,8);if(buffer.getLengthInBits()>=totalDataCount*8){break;}
+	buffer.put(QRCodeModel.PAD1,8);}
+	return QRCodeModel.createBytes(buffer,rsBlocks);};QRCodeModel.createBytes=function(buffer,rsBlocks){var offset=0;var maxDcCount=0;var maxEcCount=0;var dcdata=new Array(rsBlocks.length);var ecdata=new Array(rsBlocks.length);for(var r=0;r<rsBlocks.length;r++){var dcCount=rsBlocks[r].dataCount;var ecCount=rsBlocks[r].totalCount-dcCount;maxDcCount=Math.max(maxDcCount,dcCount);maxEcCount=Math.max(maxEcCount,ecCount);dcdata[r]=new Array(dcCount);for(var i=0;i<dcdata[r].length;i++){dcdata[r][i]=0xff&buffer.buffer[i+offset];}
+	offset+=dcCount;var rsPoly=QRUtil.getErrorCorrectPolynomial(ecCount);var rawPoly=new QRPolynomial(dcdata[r],rsPoly.getLength()-1);var modPoly=rawPoly.mod(rsPoly);ecdata[r]=new Array(rsPoly.getLength()-1);for(var i=0;i<ecdata[r].length;i++){var modIndex=i+modPoly.getLength()-ecdata[r].length;ecdata[r][i]=(modIndex>=0)?modPoly.get(modIndex):0;}}
+	var totalCodeCount=0;for(var i=0;i<rsBlocks.length;i++){totalCodeCount+=rsBlocks[i].totalCount;}
+	var data=new Array(totalCodeCount);var index=0;for(var i=0;i<maxDcCount;i++){for(var r=0;r<rsBlocks.length;r++){if(i<dcdata[r].length){data[index++]=dcdata[r][i];}}}
+	for(var i=0;i<maxEcCount;i++){for(var r=0;r<rsBlocks.length;r++){if(i<ecdata[r].length){data[index++]=ecdata[r][i];}}}
+	return data;};var QRMode={MODE_NUMBER:1<<0,MODE_ALPHA_NUM:1<<1,MODE_8BIT_BYTE:1<<2,MODE_KANJI:1<<3};var QRErrorCorrectLevel={L:1,M:0,Q:3,H:2};var QRMaskPattern={PATTERN000:0,PATTERN001:1,PATTERN010:2,PATTERN011:3,PATTERN100:4,PATTERN101:5,PATTERN110:6,PATTERN111:7};var QRUtil={PATTERN_POSITION_TABLE:[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],G15:(1<<10)|(1<<8)|(1<<5)|(1<<4)|(1<<2)|(1<<1)|(1<<0),G18:(1<<12)|(1<<11)|(1<<10)|(1<<9)|(1<<8)|(1<<5)|(1<<2)|(1<<0),G15_MASK:(1<<14)|(1<<12)|(1<<10)|(1<<4)|(1<<1),getBCHTypeInfo:function(data){var d=data<<10;while(QRUtil.getBCHDigit(d)-QRUtil.getBCHDigit(QRUtil.G15)>=0){d^=(QRUtil.G15<<(QRUtil.getBCHDigit(d)-QRUtil.getBCHDigit(QRUtil.G15)));}
+	return((data<<10)|d)^QRUtil.G15_MASK;},getBCHTypeNumber:function(data){var d=data<<12;while(QRUtil.getBCHDigit(d)-QRUtil.getBCHDigit(QRUtil.G18)>=0){d^=(QRUtil.G18<<(QRUtil.getBCHDigit(d)-QRUtil.getBCHDigit(QRUtil.G18)));}
+	return(data<<12)|d;},getBCHDigit:function(data){var digit=0;while(data!=0){digit++;data>>>=1;}
+	return digit;},getPatternPosition:function(typeNumber){return QRUtil.PATTERN_POSITION_TABLE[typeNumber-1];},getMask:function(maskPattern,i,j){switch(maskPattern){case QRMaskPattern.PATTERN000:return(i+j)%2==0;case QRMaskPattern.PATTERN001:return i%2==0;case QRMaskPattern.PATTERN010:return j%3==0;case QRMaskPattern.PATTERN011:return(i+j)%3==0;case QRMaskPattern.PATTERN100:return(Math.floor(i/2)+Math.floor(j/3))%2==0;case QRMaskPattern.PATTERN101:return(i*j)%2+(i*j)%3==0;case QRMaskPattern.PATTERN110:return((i*j)%2+(i*j)%3)%2==0;case QRMaskPattern.PATTERN111:return((i*j)%3+(i+j)%2)%2==0;default:throw new Error("bad maskPattern:"+maskPattern);}},getErrorCorrectPolynomial:function(errorCorrectLength){var a=new QRPolynomial([1],0);for(var i=0;i<errorCorrectLength;i++){a=a.multiply(new QRPolynomial([1,QRMath.gexp(i)],0));}
+	return a;},getLengthInBits:function(mode,type){if(1<=type&&type<10){switch(mode){case QRMode.MODE_NUMBER:return 10;case QRMode.MODE_ALPHA_NUM:return 9;case QRMode.MODE_8BIT_BYTE:return 8;case QRMode.MODE_KANJI:return 8;default:throw new Error("mode:"+mode);}}else if(type<27){switch(mode){case QRMode.MODE_NUMBER:return 12;case QRMode.MODE_ALPHA_NUM:return 11;case QRMode.MODE_8BIT_BYTE:return 16;case QRMode.MODE_KANJI:return 10;default:throw new Error("mode:"+mode);}}else if(type<41){switch(mode){case QRMode.MODE_NUMBER:return 14;case QRMode.MODE_ALPHA_NUM:return 13;case QRMode.MODE_8BIT_BYTE:return 16;case QRMode.MODE_KANJI:return 12;default:throw new Error("mode:"+mode);}}else{throw new Error("type:"+type);}},getLostPoint:function(qrCode){var moduleCount=qrCode.getModuleCount();var lostPoint=0;for(var row=0;row<moduleCount;row++){for(var col=0;col<moduleCount;col++){var sameCount=0;var dark=qrCode.isDark(row,col);for(var r=-1;r<=1;r++){if(row+r<0||moduleCount<=row+r){continue;}
+	for(var c=-1;c<=1;c++){if(col+c<0||moduleCount<=col+c){continue;}
+	if(r==0&&c==0){continue;}
+	if(dark==qrCode.isDark(row+r,col+c)){sameCount++;}}}
+	if(sameCount>5){lostPoint+=(3+sameCount-5);}}}
+	for(var row=0;row<moduleCount-1;row++){for(var col=0;col<moduleCount-1;col++){var count=0;if(qrCode.isDark(row,col))count++;if(qrCode.isDark(row+1,col))count++;if(qrCode.isDark(row,col+1))count++;if(qrCode.isDark(row+1,col+1))count++;if(count==0||count==4){lostPoint+=3;}}}
+	for(var row=0;row<moduleCount;row++){for(var col=0;col<moduleCount-6;col++){if(qrCode.isDark(row,col)&&!qrCode.isDark(row,col+1)&&qrCode.isDark(row,col+2)&&qrCode.isDark(row,col+3)&&qrCode.isDark(row,col+4)&&!qrCode.isDark(row,col+5)&&qrCode.isDark(row,col+6)){lostPoint+=40;}}}
+	for(var col=0;col<moduleCount;col++){for(var row=0;row<moduleCount-6;row++){if(qrCode.isDark(row,col)&&!qrCode.isDark(row+1,col)&&qrCode.isDark(row+2,col)&&qrCode.isDark(row+3,col)&&qrCode.isDark(row+4,col)&&!qrCode.isDark(row+5,col)&&qrCode.isDark(row+6,col)){lostPoint+=40;}}}
+	var darkCount=0;for(var col=0;col<moduleCount;col++){for(var row=0;row<moduleCount;row++){if(qrCode.isDark(row,col)){darkCount++;}}}
+	var ratio=Math.abs(100*darkCount/moduleCount/moduleCount-50)/5;lostPoint+=ratio*10;return lostPoint;}};var QRMath={glog:function(n){if(n<1){throw new Error("glog("+n+")");}
+	return QRMath.LOG_TABLE[n];},gexp:function(n){while(n<0){n+=255;}
+	while(n>=256){n-=255;}
+	return QRMath.EXP_TABLE[n];},EXP_TABLE:new Array(256),LOG_TABLE:new Array(256)};for(var i=0;i<8;i++){QRMath.EXP_TABLE[i]=1<<i;}
+	for(var i=8;i<256;i++){QRMath.EXP_TABLE[i]=QRMath.EXP_TABLE[i-4]^QRMath.EXP_TABLE[i-5]^QRMath.EXP_TABLE[i-6]^QRMath.EXP_TABLE[i-8];}
+	for(var i=0;i<255;i++){QRMath.LOG_TABLE[QRMath.EXP_TABLE[i]]=i;}
+	function QRPolynomial(num,shift){if(num.length==undefined){throw new Error(num.length+"/"+shift);}
+	var offset=0;while(offset<num.length&&num[offset]==0){offset++;}
+	this.num=new Array(num.length-offset+shift);for(var i=0;i<num.length-offset;i++){this.num[i]=num[i+offset];}}
+	QRPolynomial.prototype={get:function(index){return this.num[index];},getLength:function(){return this.num.length;},multiply:function(e){var num=new Array(this.getLength()+e.getLength()-1);for(var i=0;i<this.getLength();i++){for(var j=0;j<e.getLength();j++){num[i+j]^=QRMath.gexp(QRMath.glog(this.get(i))+QRMath.glog(e.get(j)));}}
+	return new QRPolynomial(num,0);},mod:function(e){if(this.getLength()-e.getLength()<0){return this;}
+	var ratio=QRMath.glog(this.get(0))-QRMath.glog(e.get(0));var num=new Array(this.getLength());for(var i=0;i<this.getLength();i++){num[i]=this.get(i);}
+	for(var i=0;i<e.getLength();i++){num[i]^=QRMath.gexp(QRMath.glog(e.get(i))+ratio);}
+	return new QRPolynomial(num,0).mod(e);}};function QRRSBlock(totalCount,dataCount){this.totalCount=totalCount;this.dataCount=dataCount;}
+	QRRSBlock.RS_BLOCK_TABLE=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]];QRRSBlock.getRSBlocks=function(typeNumber,errorCorrectLevel){var rsBlock=QRRSBlock.getRsBlockTable(typeNumber,errorCorrectLevel);if(rsBlock==undefined){throw new Error("bad rs block @ typeNumber:"+typeNumber+"/errorCorrectLevel:"+errorCorrectLevel);}
+	var length=rsBlock.length/3;var list=[];for(var i=0;i<length;i++){var count=rsBlock[i*3+0];var totalCount=rsBlock[i*3+1];var dataCount=rsBlock[i*3+2];for(var j=0;j<count;j++){list.push(new QRRSBlock(totalCount,dataCount));}}
+	return list;};QRRSBlock.getRsBlockTable=function(typeNumber,errorCorrectLevel){switch(errorCorrectLevel){case QRErrorCorrectLevel.L:return QRRSBlock.RS_BLOCK_TABLE[(typeNumber-1)*4+0];case QRErrorCorrectLevel.M:return QRRSBlock.RS_BLOCK_TABLE[(typeNumber-1)*4+1];case QRErrorCorrectLevel.Q:return QRRSBlock.RS_BLOCK_TABLE[(typeNumber-1)*4+2];case QRErrorCorrectLevel.H:return QRRSBlock.RS_BLOCK_TABLE[(typeNumber-1)*4+3];default:return undefined;}};function QRBitBuffer(){this.buffer=[];this.length=0;}
+	QRBitBuffer.prototype={get:function(index){var bufIndex=Math.floor(index/8);return((this.buffer[bufIndex]>>>(7-index%8))&1)==1;},put:function(num,length){for(var i=0;i<length;i++){this.putBit(((num>>>(length-i-1))&1)==1);}},getLengthInBits:function(){return this.length;},putBit:function(bit){var bufIndex=Math.floor(this.length/8);if(this.buffer.length<=bufIndex){this.buffer.push(0);}
+	if(bit){this.buffer[bufIndex]|=(0x80>>>(this.length%8));}
+	this.length++;}};var QRCodeLimitLength=[[17,14,11,7],[32,26,20,14],[53,42,32,24],[78,62,46,34],[106,84,60,44],[134,106,74,58],[154,122,86,64],[192,152,108,84],[230,180,130,98],[271,213,151,119],[321,251,177,137],[367,287,203,155],[425,331,241,177],[458,362,258,194],[520,412,292,220],[586,450,322,250],[644,504,364,280],[718,560,394,310],[792,624,442,338],[858,666,482,382],[929,711,509,403],[1003,779,565,439],[1091,857,611,461],[1171,911,661,511],[1273,997,715,535],[1367,1059,751,593],[1465,1125,805,625],[1528,1190,868,658],[1628,1264,908,698],[1732,1370,982,742],[1840,1452,1030,790],[1952,1538,1112,842],[2068,1628,1168,898],[2188,1722,1228,958],[2303,1809,1283,983],[2431,1911,1351,1051],[2563,1989,1423,1093],[2699,2099,1499,1139],[2809,2213,1579,1219],[2953,2331,1663,1273]];
+	
+	function _isSupportCanvas() {
+		return typeof CanvasRenderingContext2D != "undefined";
+	}
+	
+	// android 2.x doesn't support Data-URI spec
+	function _getAndroid() {
+		var android = false;
+		var sAgent = navigator.userAgent;
+		
+		if (/android/i.test(sAgent)) { // android
+			android = true;
+			var aMat = sAgent.toString().match(/android ([0-9]\.[0-9])/i);
+			
+			if (aMat && aMat[1]) {
+				android = parseFloat(aMat[1]);
+			}
+		}
+		
+		return android;
+	}
+	
+	var svgDrawer = (function() {
+
+		var Drawing = function (el, htOption) {
+			this._el = el;
+			this._htOption = htOption;
+		};
+
+		Drawing.prototype.draw = function (oQRCode) {
+			var _htOption = this._htOption;
+			var _el = this._el;
+			var nCount = oQRCode.getModuleCount();
+			var nWidth = Math.floor(_htOption.width / nCount);
+			var nHeight = Math.floor(_htOption.height / nCount);
+
+			this.clear();
+
+			function makeSVG(tag, attrs) {
+				var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+				for (var k in attrs)
+					if (attrs.hasOwnProperty(k)) el.setAttribute(k, attrs[k]);
+				return el;
+			}
+
+			var svg = makeSVG("svg" , {'viewBox': '0 0 ' + String(nCount) + " " + String(nCount), 'width': '100%', 'height': '100%', 'fill': _htOption.colorLight});
+			svg.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns:xlink", "http://www.w3.org/1999/xlink");
+			_el.appendChild(svg);
+
+			svg.appendChild(makeSVG("rect", {"fill": _htOption.colorLight, "width": "100%", "height": "100%"}));
+			svg.appendChild(makeSVG("rect", {"fill": _htOption.colorDark, "width": "1", "height": "1", "id": "template"}));
+
+			for (var row = 0; row < nCount; row++) {
+				for (var col = 0; col < nCount; col++) {
+					if (oQRCode.isDark(row, col)) {
+						var child = makeSVG("use", {"x": String(col), "y": String(row)});
+						child.setAttributeNS("http://www.w3.org/1999/xlink", "href", "#template")
+						svg.appendChild(child);
+					}
+				}
+			}
+		};
+		Drawing.prototype.clear = function () {
+			while (this._el.hasChildNodes())
+				this._el.removeChild(this._el.lastChild);
+		};
+		return Drawing;
+	})();
+
+	var useSVG = document.documentElement.tagName.toLowerCase() === "svg";
+
+	// Drawing in DOM by using Table tag
+	var Drawing = useSVG ? svgDrawer : !_isSupportCanvas() ? (function () {
+		var Drawing = function (el, htOption) {
+			this._el = el;
+			this._htOption = htOption;
+		};
+			
+		/**
+		 * Draw the QRCode
+		 * 
+		 * @param {QRCode} oQRCode
+		 */
+		Drawing.prototype.draw = function (oQRCode) {
+            var _htOption = this._htOption;
+            var _el = this._el;
+			var nCount = oQRCode.getModuleCount();
+			var nWidth = Math.floor(_htOption.width / nCount);
+			var nHeight = Math.floor(_htOption.height / nCount);
+			var aHTML = ['<table style="border:0;border-collapse:collapse;">'];
+			
+			for (var row = 0; row < nCount; row++) {
+				aHTML.push('<tr>');
+				
+				for (var col = 0; col < nCount; col++) {
+					aHTML.push('<td style="border:0;border-collapse:collapse;padding:0;margin:0;width:' + nWidth + 'px;height:' + nHeight + 'px;background-color:' + (oQRCode.isDark(row, col) ? _htOption.colorDark : _htOption.colorLight) + ';"></td>');
+				}
+				
+				aHTML.push('</tr>');
+			}
+			
+			aHTML.push('</table>');
+			_el.innerHTML = aHTML.join('');
+			
+			// Fix the margin values as real size.
+			var elTable = _el.childNodes[0];
+			var nLeftMarginTable = (_htOption.width - elTable.offsetWidth) / 2;
+			var nTopMarginTable = (_htOption.height - elTable.offsetHeight) / 2;
+			
+			if (nLeftMarginTable > 0 && nTopMarginTable > 0) {
+				elTable.style.margin = nTopMarginTable + "px " + nLeftMarginTable + "px";	
+			}
+		};
+		
+		/**
+		 * Clear the QRCode
+		 */
+		Drawing.prototype.clear = function () {
+			this._el.innerHTML = '';
+		};
+		
+		return Drawing;
+	})() : (function () { // Drawing in Canvas
+		function _onMakeImage() {
+			this._elImage.src = this._elCanvas.toDataURL("image/png");
+			this._elImage.style.display = "block";
+			this._elCanvas.style.display = "none";			
+		}
+		
+		// Android 2.1 bug workaround
+		// http://code.google.com/p/android/issues/detail?id=5141
+		if (this._android && this._android <= 2.1) {
+	    	var factor = 1 / window.devicePixelRatio;
+	        var drawImage = CanvasRenderingContext2D.prototype.drawImage; 
+	    	CanvasRenderingContext2D.prototype.drawImage = function (image, sx, sy, sw, sh, dx, dy, dw, dh) {
+	    		if (("nodeName" in image) && /img/i.test(image.nodeName)) {
+		        	for (var i = arguments.length - 1; i >= 1; i--) {
+		            	arguments[i] = arguments[i] * factor;
+		        	}
+	    		} else if (typeof dw == "undefined") {
+	    			arguments[1] *= factor;
+	    			arguments[2] *= factor;
+	    			arguments[3] *= factor;
+	    			arguments[4] *= factor;
+	    		}
+	    		
+	        	drawImage.apply(this, arguments); 
+	    	};
+		}
+		
+		/**
+		 * Check whether the user's browser supports Data URI or not
+		 * 
+		 * @private
+		 * @param {Function} fSuccess Occurs if it supports Data URI
+		 * @param {Function} fFail Occurs if it doesn't support Data URI
+		 */
+		function _safeSetDataURI(fSuccess, fFail) {
+            var self = this;
+            self._fFail = fFail;
+            self._fSuccess = fSuccess;
+
+            // Check it just once
+            if (self._bSupportDataURI === null) {
+                var el = document.createElement("img");
+                var fOnError = function() {
+                    self._bSupportDataURI = false;
+
+                    if (self._fFail) {
+                        self._fFail.call(self);
+                    }
+                };
+                var fOnSuccess = function() {
+                    self._bSupportDataURI = true;
+
+                    if (self._fSuccess) {
+                        self._fSuccess.call(self);
+                    }
+                };
+
+                el.onabort = fOnError;
+                el.onerror = fOnError;
+                el.onload = fOnSuccess;
+                el.src = "data:image/gif;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg=="; // the Image contains 1px data.
+                return;
+            } else if (self._bSupportDataURI === true && self._fSuccess) {
+                self._fSuccess.call(self);
+            } else if (self._bSupportDataURI === false && self._fFail) {
+                self._fFail.call(self);
+            }
+		};
+		
+		/**
+		 * Drawing QRCode by using canvas
+		 * 
+		 * @constructor
+		 * @param {HTMLElement} el
+		 * @param {Object} htOption QRCode Options 
+		 */
+		var Drawing = function (el, htOption) {
+    		this._bIsPainted = false;
+    		this._android = _getAndroid();
+		
+			this._htOption = htOption;
+			this._elCanvas = document.createElement("canvas");
+			this._elCanvas.width = htOption.width;
+			this._elCanvas.height = htOption.height;
+			el.appendChild(this._elCanvas);
+			this._el = el;
+			this._oContext = this._elCanvas.getContext("2d");
+			this._bIsPainted = false;
+			this._elImage = document.createElement("img");
+			this._elImage.alt = "Scan me!";
+			this._elImage.style.display = "none";
+			this._el.appendChild(this._elImage);
+			this._bSupportDataURI = null;
+		};
+			
+		/**
+		 * Draw the QRCode
+		 * 
+		 * @param {QRCode} oQRCode 
+		 */
+		Drawing.prototype.draw = function (oQRCode) {
+            var _elImage = this._elImage;
+            var _oContext = this._oContext;
+            var _htOption = this._htOption;
+            
+			var nCount = oQRCode.getModuleCount();
+			var nWidth = _htOption.width / nCount;
+			var nHeight = _htOption.height / nCount;
+			var nRoundedWidth = Math.round(nWidth);
+			var nRoundedHeight = Math.round(nHeight);
+
+			_elImage.style.display = "none";
+			this.clear();
+			
+			for (var row = 0; row < nCount; row++) {
+				for (var col = 0; col < nCount; col++) {
+					var bIsDark = oQRCode.isDark(row, col);
+					var nLeft = col * nWidth;
+					var nTop = row * nHeight;
+					_oContext.strokeStyle = bIsDark ? _htOption.colorDark : _htOption.colorLight;
+					_oContext.lineWidth = 1;
+					_oContext.fillStyle = bIsDark ? _htOption.colorDark : _htOption.colorLight;					
+					_oContext.fillRect(nLeft, nTop, nWidth, nHeight);
+					
+					// 안티 앨리어싱 방지 처리
+					_oContext.strokeRect(
+						Math.floor(nLeft) + 0.5,
+						Math.floor(nTop) + 0.5,
+						nRoundedWidth,
+						nRoundedHeight
+					);
+					
+					_oContext.strokeRect(
+						Math.ceil(nLeft) - 0.5,
+						Math.ceil(nTop) - 0.5,
+						nRoundedWidth,
+						nRoundedHeight
+					);
+				}
+			}
+			
+			this._bIsPainted = true;
+		};
+			
+		/**
+		 * Make the image from Canvas if the browser supports Data URI.
+		 */
+		Drawing.prototype.makeImage = function () {
+			if (this._bIsPainted) {
+				_safeSetDataURI.call(this, _onMakeImage);
+			}
+		};
+			
+		/**
+		 * Return whether the QRCode is painted or not
+		 * 
+		 * @return {Boolean}
+		 */
+		Drawing.prototype.isPainted = function () {
+			return this._bIsPainted;
+		};
+		
+		/**
+		 * Clear the QRCode
+		 */
+		Drawing.prototype.clear = function () {
+			this._oContext.clearRect(0, 0, this._elCanvas.width, this._elCanvas.height);
+			this._bIsPainted = false;
+		};
+		
+		/**
+		 * @private
+		 * @param {Number} nNumber
+		 */
+		Drawing.prototype.round = function (nNumber) {
+			if (!nNumber) {
+				return nNumber;
+			}
+			
+			return Math.floor(nNumber * 1000) / 1000;
+		};
+		
+		return Drawing;
+	})();
+	
+	/**
+	 * Get the type by string length
+	 * 
+	 * @private
+	 * @param {String} sText
+	 * @param {Number} nCorrectLevel
+	 * @return {Number} type
+	 */
+	function _getTypeNumber(sText, nCorrectLevel) {			
+		var nType = 1;
+		var length = _getUTF8Length(sText);
+		
+		for (var i = 0, len = QRCodeLimitLength.length; i <= len; i++) {
+			var nLimit = 0;
+			
+			switch (nCorrectLevel) {
+				case QRErrorCorrectLevel.L :
+					nLimit = QRCodeLimitLength[i][0];
+					break;
+				case QRErrorCorrectLevel.M :
+					nLimit = QRCodeLimitLength[i][1];
+					break;
+				case QRErrorCorrectLevel.Q :
+					nLimit = QRCodeLimitLength[i][2];
+					break;
+				case QRErrorCorrectLevel.H :
+					nLimit = QRCodeLimitLength[i][3];
+					break;
+			}
+			
+			if (length <= nLimit) {
+				break;
+			} else {
+				nType++;
+			}
+		}
+		
+		if (nType > QRCodeLimitLength.length) {
+			throw new Error("Too long data");
+		}
+		
+		return nType;
+	}
+
+	function _getUTF8Length(sText) {
+		var replacedText = encodeURI(sText).toString().replace(/\%[0-9a-fA-F]{2}/g, 'a');
+		return replacedText.length + (replacedText.length != sText ? 3 : 0);
+	}
+	
+	/**
+	 * @class QRCode
+	 * @constructor
+	 * @example 
+	 * new QRCode(document.getElementById("test"), "http://jindo.dev.naver.com/collie");
+	 *
+	 * @example
+	 * var oQRCode = new QRCode("test", {
+	 *    text : "http://naver.com",
+	 *    width : 128,
+	 *    height : 128
+	 * });
+	 * 
+	 * oQRCode.clear(); // Clear the QRCode.
+	 * oQRCode.makeCode("http://map.naver.com"); // Re-create the QRCode.
+	 *
+	 * @param {HTMLElement|String} el target element or 'id' attribute of element.
+	 * @param {Object|String} vOption
+	 * @param {String} vOption.text QRCode link data
+	 * @param {Number} [vOption.width=256]
+	 * @param {Number} [vOption.height=256]
+	 * @param {String} [vOption.colorDark="#000000"]
+	 * @param {String} [vOption.colorLight="#ffffff"]
+	 * @param {QRCode.CorrectLevel} [vOption.correctLevel=QRCode.CorrectLevel.H] [L|M|Q|H] 
+	 */
+	QRCode = function (el, vOption) {
+		this._htOption = {
+			width : 256, 
+			height : 256,
+			typeNumber : 4,
+			colorDark : "#000000",
+			colorLight : "#ffffff",
+			correctLevel : QRErrorCorrectLevel.H
+		};
+		
+		if (typeof vOption === 'string') {
+			vOption	= {
+				text : vOption
+			};
+		}
+		
+		// Overwrites options
+		if (vOption) {
+			for (var i in vOption) {
+				this._htOption[i] = vOption[i];
+			}
+		}
+		
+		if (typeof el == "string") {
+			el = document.getElementById(el);
+		}
+
+		if (this._htOption.useSVG) {
+			Drawing = svgDrawer;
+		}
+		
+		this._android = _getAndroid();
+		this._el = el;
+		this._oQRCode = null;
+		this._oDrawing = new Drawing(this._el, this._htOption);
+		
+		if (this._htOption.text) {
+			this.makeCode(this._htOption.text);	
+		}
+	};
+	
+	/**
+	 * Make the QRCode
+	 * 
+	 * @param {String} sText link data
+	 */
+	QRCode.prototype.makeCode = function (sText) {
+		this._oQRCode = new QRCodeModel(_getTypeNumber(sText, this._htOption.correctLevel), this._htOption.correctLevel);
+		this._oQRCode.addData(sText);
+		this._oQRCode.make();
+		this._el.title = sText;
+		this._oDrawing.draw(this._oQRCode);			
+		this.makeImage();
+	};
+	
+	/**
+	 * Make the Image from Canvas element
+	 * - It occurs automatically
+	 * - Android below 3 doesn't support Data-URI spec.
+	 * 
+	 * @private
+	 */
+	QRCode.prototype.makeImage = function () {
+		if (typeof this._oDrawing.makeImage == "function" && (!this._android || this._android >= 3)) {
+			this._oDrawing.makeImage();
+		}
+	};
+	
+	/**
+	 * Clear the QRCode
+	 */
+	QRCode.prototype.clear = function () {
+		this._oDrawing.clear();
+	};
+	
+	/**
+	 * @name QRCode.CorrectLevel
+	 */
+	QRCode.CorrectLevel = QRErrorCorrectLevel;
+})();
+</script>
+<script>
+const $=s=>document.querySelector(s);
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function status(msg,bad=false){$('#status').textContent=msg;$('#status').className='status '+(bad?'bad':'good');}
+function showStep(step){
+  $('#loginForm').classList.toggle('hidden',step!=='password');
+  $('#mfaSetupForm').classList.toggle('hidden',step!=='mfa-setup');
+  $('#mfaVerifyForm').classList.toggle('hidden',step!=='mfa-verify');
+  $('#backupCodesBlock').classList.toggle('hidden',step!=='backup-codes');
+  $('#ssoBtn').classList.toggle('hidden',step!=='password'||!ssoAvailable);
+}
+$('#loginHelpToggle').onclick=e=>{e.preventDefault(); $('#loginHelpText').classList.toggle('hidden');};
+let ssoAvailable=false;
+async function loadOptions(){
+  try{
+    const r=await fetch('/api/auth/options',{cache:'no-store'}); const o=await r.json();
+    // #title and #message are not set from the server: nothing identifying the operator is shown before sign-in.
+    ssoAvailable=!!o.SsoEnabled;
+    $('#ssoBtn').classList.toggle('hidden',!o.SsoEnabled); $('#ssoBtn').textContent='Sign in with '+(o.SsoProviderName||'SSO');
+    $('#provider').querySelector('option[value="ldap"]').disabled=!o.LdapEnabled;
+    $('#provider').querySelector('option[value="local"]').disabled=!o.LocalAccountsEnabled;
+    status(o.AuthenticationEnabled?'Authentication is enabled.':'Authentication is disabled; this page is not normally required.');
+  }catch(e){status('Could not load sign-in options: '+e.message,true)}
+}
+// Lockout countdown / "N attempts left" from the server's LockedUntil (epoch seconds) and AttemptsRemaining fields on a 403.
+let lockoutInterval=null;
+function clearLockoutState(formEl){
+  if(lockoutInterval){ clearInterval(lockoutInterval); lockoutInterval=null; }
+  const btn=formEl&&formEl.querySelector('button[type=submit]'); if(btn) btn.disabled=false;
+}
+function handleAuthFailure(prefix,body,formEl){
+  const msg=(body&&body.error)||'Unknown error';
+  if(body&&body.LockedUntil){
+    const btn=formEl&&formEl.querySelector('button[type=submit]'); if(btn) btn.disabled=true;
+    if(lockoutInterval) clearInterval(lockoutInterval);
+    const tick=()=>{
+      const remainMs=body.LockedUntil*1000-Date.now();
+      if(remainMs<=0){ clearLockoutState(formEl); status(`${prefix}: ${msg}`,true); return; }
+      const remain=Math.round(remainMs/1000); const mm=Math.floor(remain/60); const ss=remain%60;
+      status(`${prefix}: ${msg} Try again in ${mm}:${String(ss).padStart(2,'0')}.`,true);
+    };
+    tick(); lockoutInterval=setInterval(tick,1000);
+    return;
+  }
+  if(body&&typeof body.AttemptsRemaining==='number'){
+    status(`${prefix}: ${msg} (${body.AttemptsRemaining} attempt(s) left before temporary lockout.)`,true);
+    return;
+  }
+  status(`${prefix}: ${msg}`,true);
+}
+let pendingToken='';
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault(); status('Signing in...'); clearLockoutState($('#loginForm'));
+  try{
+    const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:$('#provider').value,username:$('#username').value,password:$('#password').value})});
+    const body=await r.json(); if(!r.ok||!body.ok){ handleAuthFailure('Sign-in failed',body,$('#loginForm')); return; }
+    if(body.mfaSetupRequired){
+      pendingToken=body.pendingToken;
+      $('#mfaSecretText').textContent=body.secret;
+      $('#mfaOtpauthLink').href=body.otpauthUrl;
+      $('#mfaQr').innerHTML='';
+      new QRCode($('#mfaQr'),{text:body.otpauthUrl,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});
+      $('#mfaSetupCode').value='';
+      showStep('mfa-setup'); status('Password verified. Set up your authenticator app to finish signing in.');
+      $('#mfaSetupCode').focus();
+      return;
+    }
+    if(body.mfaRequired){
+      pendingToken=body.pendingToken;
+      $('#mfaVerifyCode').value='';
+      showStep('mfa-verify'); status('Password verified. Enter your authenticator code.');
+      $('#mfaVerifyCode').focus();
+      return;
+    }
+    location.href='/';
+  }catch(e){status('Sign-in failed: '+e.message,true)}
+};
+$('#mfaSetupForm').onsubmit=async e=>{
+  e.preventDefault(); status('Confirming...'); clearLockoutState($('#mfaSetupForm'));
+  try{
+    const r=await fetch('/api/auth/mfa/setup/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingToken,code:$('#mfaSetupCode').value})});
+    const body=await r.json(); if(!r.ok||!body.ok){ handleAuthFailure('Setup failed',body,$('#mfaSetupForm')); return; }
+    currentBackupCodes=body.backupCodes||[];
+    $('#backupCodesList').innerHTML=currentBackupCodes.map(c=>`<span>${esc(c)}</span>`).join('');
+    showStep('backup-codes'); status('Authenticator app connected.');
+  }catch(e){status('Setup failed: '+e.message,true)}
+};
+$('#mfaVerifyForm').onsubmit=async e=>{
+  e.preventDefault(); status('Verifying...'); clearLockoutState($('#mfaVerifyForm'));
+  try{
+    const r=await fetch('/api/auth/mfa/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingToken,code:$('#mfaVerifyCode').value})});
+    const body=await r.json(); if(!r.ok||!body.ok){ handleAuthFailure('Verification failed',body,$('#mfaVerifyForm')); return; }
+    location.href='/';
+  }catch(e){status('Verification failed: '+e.message,true)}
+};
+$('#mfaSetupCancel').onclick=$('#mfaVerifyCancel').onclick=()=>{pendingToken='';showStep('password');status('Sign in again.');};
+let currentBackupCodes=[];
+$('#backupCodesCopyAll').onclick=async()=>{
+  try{ await navigator.clipboard.writeText(currentBackupCodes.join('\n')); status('Backup codes copied to clipboard.','good'); }
+  catch(e){ status('Copy failed. Select and copy the codes manually.',true); }
+};
+$('#backupCodesDownload').onclick=()=>{
+  const blob=new Blob([currentBackupCodes.join('\n')+'\n'],{type:'text/plain'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download='endpointops-backup-codes.txt'; document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+};
+$('#backupCodesContinue').onclick=()=>{location.href='/'};
+$('#ssoBtn').onclick=()=>{location.href='/auth/oidc/start'};
+showStep('password');
+loadOptions();
+</script>
+</body>
+</html>

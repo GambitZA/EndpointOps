@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch EndpointOps System Maintenance Queue
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+
+[Path]
+PathExistsGlob=/var/lib/endpointops-app/dependency-requests/*.json
+Unit=endpointops-dependency-update.service
+
+[Install]
+WantedBy=multi-user.target

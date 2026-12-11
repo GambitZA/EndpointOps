@@ -1,0 +1,106 @@
+# Hash-locked install set for the EndpointOps server's Python dependencies.
+# BETA-READINESS-REVIEW-2026-09-27.md f125: the four direct dependencies (PyYAML added later) were
+# version-pinned but installed with no --hash, so their integrity rested on
+# PyPI's TLS alone -- a compromised index, or a MITM holding a certificate the
+# host trusts, could substitute a different artifact under the same pinned
+# version and it would be installed as root.
+#
+# USE WITH --require-hashes, WHICH IS THE WHOLE POINT:
+#   pip3 install --require-hashes -r requirements-locked.txt
+# --require-hashes also forces every dependency to be pinned, which is why the
+# transitive closure is listed here and not just the four direct packages. pip
+# refuses the whole install if anything it resolves is missing from this file,
+# so an incomplete file fails loudly rather than installing something unhashed.
+#
+# Server/requirements.txt remains the canonical pin list that Dependabot
+# tracks; this file is generated from it and must be regenerated whenever a
+# pin there changes. Regenerate with (per supported CPython version):
+#   pip download sqlcipher3-binary==X cvss==X paramiko==X cryptography==X \
+#     --dest <dir> --only-binary=:all: --no-cache-dir \
+#     --python-version <311|312|313> --platform manylinux2014_x86_64
+# then sha256 every wheel and group the hashes by project name. Several
+# --hash values per requirement are allowed and expected: one per wheel that
+# a supported interpreter might legitimately resolve to.
+#
+# COVERAGE, STATED EXPLICITLY BECAUSE AN UNCOVERED HOST FAILS CLOSED:
+# CPython 3.11, 3.12 and 3.13 on x86_64 glibc -- Debian 12/13 and Ubuntu
+# 22.04/24.04, which SETUP-GUIDE.md documents as the tested server path. A
+# host outside that set will have pip reject the install rather than fall back
+# to something unverified, which is the correct direction but needs this file
+# regenerated for that interpreter.
+#
+# NO aarch64 ENTRIES, AND THIS IS NOT AN OMISSION: sqlcipher3-binary 0.6.0
+# publishes manylinux2014_x86_64 wheels only -- no aarch64 wheel and no sdist
+# that would let one be built. `pip download --platform manylinux2014_aarch64`
+# reports "no matching distribution" for it. Since the SQLCipher binding is the
+# one dependency that blocks startup rather than degrading, Core cannot
+# currently be installed on an arm64 host at all, hash-locked or not. Recorded
+# here because this file is where someone will look when an arm64 install
+# fails.
+#
+# Hashes below were collected from a real `pip download` against PyPI on
+# 2026-10-05, not copied from any other source.
+
+# sqlcipher3-binary 0.6.0 -- direct
+#   cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64
+#   cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64
+#   cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64
+sqlcipher3-binary==0.6.0 \
+    --hash=sha256:421abf7a81e134bd808a7933d296f408aaf75475d6561d4a21e1f285b75445aa \
+    --hash=sha256:8a6afbdef7cbbb33b1228ce96edc1bfe7f15bdf2a5e8bdab87261ab52e4111e6 \
+    --hash=sha256:c8a7076a18b4f6fc9b580b0f24aa526d6a47605b1e3e6491ee3e9f2977940d8e
+
+# cvss 3.6 -- direct
+#   py2.py3-none-any
+cvss==3.6 \
+    --hash=sha256:e342c6ad9c7eb69d2aebbbc2768a03cabd57eb947c806e145de5b936219833ea
+
+# paramiko 5.0.0 -- direct
+#   py3-none-any
+paramiko==5.0.0 \
+    --hash=sha256:b7044611c30140d9a75261653210e2002977b71a0497ff3ba0d98d7edbf62f7c
+
+# cryptography 49.0.0 -- direct
+#   cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64
+cryptography==49.0.0 \
+    --hash=sha256:0e959b578856a3924bc0cbb710fc12c387b9412a951389f3ca61704a9e25f325
+
+# PyYAML 6.0.3 -- direct
+#   cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64
+#   cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64
+#   cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64
+#   Hashes collected by `pip download` on 2026-11-02 and matched against the
+#   digests PyPI's JSON API publishes for the same filenames.
+PyYAML==6.0.3 \
+    --hash=sha256:b8bb0864c5a28024fac8a632c443c87c5aa6f215c0b126c449ae1a150412f31d \
+    --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc \
+    --hash=sha256:0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6
+
+# bcrypt 5.0.0 -- transitive
+#   cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64
+bcrypt==5.0.0 \
+    --hash=sha256:7aeef54b60ceddb6f30ee3db090351ecf0d40ec6e2abf41430997407a46d2254
+
+# cffi 2.1.1 -- transitive
+#   cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64
+#   cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64
+#   cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64
+cffi==2.1.1 \
+    --hash=sha256:34e261f78cb6ceaaa36f42f2613f4380d94d9c759a9c73c769ee6e0247364632 \
+    --hash=sha256:a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2 \
+    --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf
+
+# invoke 3.0.3 -- transitive
+#   py3-none-any
+invoke==3.0.3 \
+    --hash=sha256:f11327165e5cbb89b2ad1d88d3292b5113332c43b8553b494da435d6ec6f5053
+
+# pycparser 3.0 -- transitive
+#   py3-none-any
+pycparser==3.0 \
+    --hash=sha256:b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992
+
+# pynacl 1.6.2 -- transitive
+#   cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64
+pynacl==1.6.2 \
+    --hash=sha256:22de65bb9010a725b0dac248f353bb072969c94fa8d6b1f34b87d7953cf7bbe4

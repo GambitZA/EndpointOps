@@ -1,0 +1,11 @@
+{
+  "Files": [
+    {
+      "Enabled": false,
+      "SourceRelativePath": "YourHelperFile.ps1",
+      "DestinationRelativePath": "Support\\YourHelperFile.ps1",
+      "Sha256": "",
+      "Description": "Disabled example support file. Enable only after setting real relative paths and a real SHA256."
+    }
+  ]
+}

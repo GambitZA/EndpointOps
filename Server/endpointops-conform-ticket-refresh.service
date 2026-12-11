@@ -1,0 +1,24 @@
+[Unit]
+Description=EndpointOps Conform execution ticket refresh (Licensing Authority batch fetch)
+Documentation=file:/opt/endpointops-app/README-Server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=endpointops
+Group=endpointops
+# No-op unless Conform.LicensingAuthority.Url/LicenseId/ApiKeyFile are
+# configured, so this is safe to install and enable in every deployment
+# (same reasoning as endpointops-conform-license-poll.service). Only ever
+# makes outbound HTTPS calls to the Licensing Authority (one per active
+# policy, never one per endpoint)
+# and writes the conform_execution_tickets cache; needs no elevated
+# privileges.
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/EndpointOpsServer.py --config /etc/endpointops/EndpointOps.config.json --run-conform-ticket-refresh
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/etc/endpointops /var/lib/endpointops-app /var/log/endpointops-app

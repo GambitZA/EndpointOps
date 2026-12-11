@@ -1,0 +1,83 @@
+{
+  "SchemaVersion": 1,
+  "AsOf": "2026-12-05",
+  "Products": [
+    {
+      "Name": "Microsoft Office 2010",
+      "Pattern": "\\bmicrosoft office\\b.*\\b2010\\b",
+      "EndOfLife": "2020-10-13",
+      "Precision": "day",
+      "Source": "Microsoft Office lifecycle"
+    },
+    {
+      "Name": "Microsoft Office 2021",
+      "Pattern": "\\bmicrosoft office\\b.*\\b2021\\b",
+      "EndOfLife": "2026-10-13",
+      "Precision": "day",
+      "Source": "Microsoft Office lifecycle"
+    },
+    {
+      "Name": "Microsoft Silverlight",
+      "Pattern": "\\bmicrosoft silverlight\\b",
+      "EndOfLife": "2021-10-12",
+      "Precision": "day",
+      "Source": "Microsoft Silverlight lifecycle"
+    },
+    {
+      "Name": "Python 3.7",
+      "Pattern": "^python 3\\.7\\.\\d+",
+      "EndOfLife": "2023-06-27",
+      "Precision": "day",
+      "Source": "Python release schedule"
+    },
+    {
+      "Name": "Python 3.11",
+      "Pattern": "^python 3\\.11\\.\\d+",
+      "EndOfLife": "2027-10-31",
+      "Precision": "day",
+      "Source": "Python release schedule"
+    },
+    {
+      "Name": "Python 3.12",
+      "Pattern": "^python 3\\.12\\.\\d+",
+      "EndOfLife": "2028-10-31",
+      "Precision": "day",
+      "Source": "Python release schedule"
+    },
+    {
+      "Name": "Python 3.13",
+      "Pattern": "^python 3\\.13\\.\\d+",
+      "EndOfLife": "2029-10-31",
+      "Precision": "day",
+      "Source": "Python release schedule"
+    },
+    {
+      "Name": ".NET Core 3.1",
+      "Pattern": "\\bmicrosoft (?:\\.net core|asp\\.net core|windows desktop)\\b.*?\\b3\\.1\\.\\d+",
+      "EndOfLife": "2022-12-13",
+      "Precision": "day",
+      "Source": "Microsoft .NET support policy"
+    },
+    {
+      "Name": ".NET 5",
+      "Pattern": "\\bmicrosoft (?:\\.net(?: core)?|asp\\.net core|windows desktop)\\b.*?\\b5\\.0\\.\\d+",
+      "EndOfLife": "2022-05-10",
+      "Precision": "day",
+      "Source": "Microsoft .NET support policy"
+    },
+    {
+      "Name": ".NET 6",
+      "Pattern": "\\bmicrosoft (?:\\.net(?: core)?|asp\\.net core|windows desktop)\\b.*?\\b6\\.0\\.\\d+",
+      "EndOfLife": "2024-11-12",
+      "Precision": "day",
+      "Source": "Microsoft .NET support policy"
+    },
+    {
+      "Name": ".NET 7",
+      "Pattern": "\\bmicrosoft (?:\\.net(?: core)?|asp\\.net core|windows desktop)\\b.*?\\b7\\.0\\.\\d+",
+      "EndOfLife": "2024-05-14",
+      "Precision": "day",
+      "Source": "Microsoft .NET support policy"
+    }
+  ]
+}

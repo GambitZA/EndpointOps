@@ -1,0 +1,22 @@
+[Unit]
+Description=EndpointOps Conform license poll (Licensing Authority revalidation)
+Documentation=file:/opt/endpointops-app/README-Server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=endpointops
+Group=endpointops
+# No-op unless Conform.LicensingAuthority.Url/LicenseId/ApiKeyFile are
+# configured, so this is safe to install and enable in every deployment
+# (same reasoning as endpointops-acme-renew.service). Only ever makes an
+# outbound HTTPS call to the Licensing Authority and writes the deployment-
+# level entitlement cache; needs no elevated privileges.
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/EndpointOpsServer.py --config /etc/endpointops/EndpointOps.config.json --run-conform-license-poll
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/etc/endpointops /var/lib/endpointops-app /var/log/endpointops-app

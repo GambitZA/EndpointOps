@@ -1,0 +1,19 @@
+[Unit]
+Description=Refresh EndpointOps Conform execution tickets every 30 minutes
+
+[Timer]
+# Sized against two different windows (CONFORM-EXECUTION-TICKET-SPEC.md
+# §5.4): the Licensing Authority's own TicketExpiresMinutes default (180
+# minutes / 3 hours) and the agent's own default check-in cadence
+# (AgentApi.CheckInIntervalMinutes, 30-60 minutes in production). Every 30
+# minutes comfortably beats the check-in interval (a freshly-refreshed
+# ticket is normally available well before an endpoint's next check-in asks
+# for one) and leaves 5-6 spare attempts inside the 3-hour ticket TTL to
+# recover from a transient Licensing Authority/network outage before a
+# normally-functioning fleet's tickets would actually start expiring.
+OnCalendar=*:0/30
+RandomizedDelaySec=3m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

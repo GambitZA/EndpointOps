@@ -1,0 +1,20 @@
+[Unit]
+Description=Ingest CISA's Known Exploited Vulnerabilities catalogue
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=endpointops
+Group=endpointops
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/endpointops-kev-refresh.py --config /etc/endpointops/EndpointOps.config.json --log /var/log/endpointops-app/kev-refresh.log
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+# Same narrow set as the packagecatalog refresh unit: this job writes only to
+# the datastore and its own log. It stages no artifacts and advances no version
+# in the config file, so it never needs /etc/endpointops.
+ReadWritePaths=/var/lib/endpointops-app /var/log/endpointops-app

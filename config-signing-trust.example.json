@@ -1,0 +1,6 @@
+{
+  "_comment": "Deploy as %ProgramData%\\EndpointOps\\config-signing-trust.json on EVERY endpoint, protected by NTFS ACLs so only local Administrators/SYSTEM can write it. This file must never live on the network config share -- it is the trust anchor for validating that share's contents, so it must stay out of reach of whoever can write the share.",
+  "TrustedCertificates": [
+    "-----BEGIN CERTIFICATE-----\nREPLACE_WITH_PEM_CERTIFICATE_MATCHING_YOUR_CONFIG_SIGNING_KEY\n-----END CERTIFICATE-----"
+  ]
+}

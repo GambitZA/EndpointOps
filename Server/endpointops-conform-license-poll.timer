@@ -1,0 +1,16 @@
+[Unit]
+Description=Revalidate the EndpointOps Conform license every 20 minutes
+
+[Timer]
+# The Licensing Authority's own /validate response is only valid for
+# ValidateExpiresMinutes (60 minutes by default -- see EndpointOps-
+# LicensingAuthority's config). Polling every 20 minutes leaves two spare
+# attempts inside that window to recover from a transient network/LA outage
+# before conform_deployment_status()'s ValidUntil check would otherwise let
+# the deployment fall back to locked.
+OnCalendar=*:0/20
+RandomizedDelaySec=3m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Renew the EndpointOps Let's Encrypt certificate twice daily (only if due)
+
+[Timer]
+# Twice daily, the certbot convention: the renewal is a cheap no-op until the
+# cert is inside its RenewBeforeDays window, and two attempts a day leave plenty
+# of room to recover from a transient CA/network failure well before expiry.
+OnCalendar=*-*-* 03,15:00:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

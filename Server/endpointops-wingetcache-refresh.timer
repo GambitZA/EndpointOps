@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodically check for new WinGet prerequisite artifacts
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=6h
+Persistent=true
+Unit=endpointops-wingetcache-refresh.service
+
+[Install]
+WantedBy=timers.target

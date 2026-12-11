@@ -1,0 +1,22 @@
+[Unit]
+Description=EndpointOps for Linux - live update unit
+Documentation=file:/opt/endpointops/README-Linux.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 /opt/endpointops/LinuxEndpointOps.py --config /etc/endpointops/linux-endpointops.json
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectHome=read-only
+LockPersonality=true
+RestrictRealtime=true
+
+# Do not use ProtectSystem=full/strict on the live update unit. Package managers
+# must write to /usr, /lib, /boot, /etc, /var/lib/dpkg, RPM databases, module
+# directories, cache locations, and service files during live patching.
+
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6

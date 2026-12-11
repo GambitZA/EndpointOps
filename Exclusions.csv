@@ -1,0 +1,4 @@
+PackageId,Enabled,PinMode,Version,Reason
+Microsoft.Teams,false,Pin,,Disabled example - enable only after replacing with approved package
+Wazuh.WazuhAgent,false,Pin,,Disabled example
+VideoLAN.VLC,false,Blocking,,Disabled example blocking pin

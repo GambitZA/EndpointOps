@@ -1,0 +1,46 @@
+# Hash-locked dependencies for the macOS tray companion (BETA-READINESS-REVIEW-
+# 2026-09-27.md f188). These are installed as root on every macOS endpoint, so
+# integrity rested entirely on PyPI's TLS endpoint before this file existed: a
+# compromised index or a re-published artefact at the pinned version would have
+# executed as root with nothing to detect it.
+#
+# --require-hashes is ALL-OR-NOTHING for the whole resolution, so this file must
+# list the complete transitive closure. It is small and was verified rather than
+# assumed: rumps declares no dependencies, pyobjc-framework-Cocoa requires
+# pyobjc-core>=12.2.2, and pyobjc-core declares none. If that changes on a version
+# bump, pip refuses the whole install with a clear message rather than silently
+# installing something unhashed.
+#
+# Every hash below was produced by downloading the file and hashing it locally, then
+# comparing against the digest PyPI publishes for it -- all 13 matched. They are not
+# transcribed from a web page.
+#
+# The pyobjc wheels are universal2, so one wheel per CPython minor covers both arm64
+# and x86_64; the per-interpreter hashes are listed because pip selects by the
+# endpoint's own python3 version. The sdist hash is included for each package so an
+# interpreter outside that range still resolves rather than failing the install.
+#
+# To refresh after a version bump: download each file, hash it locally, confirm the
+# value against PyPI's published digest, and replace the block. Check publish dates
+# at the same time -- guardrail 1 treats anything published in the last 24 hours as
+# unverified. At the time of writing the newest of these was 55 days old and rumps
+# was 4 years old.
+
+rumps==0.4.0 \
+    --hash=sha256:17fb33c21b54b1e25db0d71d1d793dc19dc3c0b7d8c79dc6d833d0cffc8b1596
+
+pyobjc-framework-Cocoa==12.2.2 \
+    --hash=sha256:5a751c8033a3b51f7996f0327e0675eb44dcfdfe7920fae01e3d78b662723fff \
+    --hash=sha256:851dca4c16e70b405e5cd5a8c166cf7c445ae54a4cdd95ce9a523803172f32d1 \
+    --hash=sha256:e106f395531e67694376b0f1184612cbeea3ec8b9bf56b55ef41d026171d2a2d \
+    --hash=sha256:600b1723184ca094931330e79355274949965460e23de38628d601b5a967baf9 \
+    --hash=sha256:889d7bbd4ba2d4941078bfbbfb882138e51dbead27df006abfe0f2e0d49b5b2e \
+    --hash=sha256:c96c0ef69a71afbbb0e6a7d594b455c5fe47d62e0db376ee7a2b4b828c16ace9
+
+pyobjc-core==12.2.2 \
+    --hash=sha256:56c6c39f1de059fcbb174ebca5525505fc8feaa89be2a28c329bf09b6b25ee75 \
+    --hash=sha256:b9cdd686e32db8e451feb19f8a85bc4cd52c2893103881d04aca51e1f35371d1 \
+    --hash=sha256:122e6ad302a2abf5d4d4adb0156db751600ddf2768441696cba17b31323085e7 \
+    --hash=sha256:950bd2d9c74634398c4e3d24ef2f213d4e23d705083697464fa67afedc53c1ad \
+    --hash=sha256:2062e8ad30a310441cd022544a897553408bebeaa7820d5edba3c96fd7fd693b \
+    --hash=sha256:3906452339cd06a3bb07df103c2511d4cb0f7a22d8771c0b802eba15d9a642b6

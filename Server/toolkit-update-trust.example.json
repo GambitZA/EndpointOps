@@ -1,0 +1,20 @@
+{
+  "_comment": "Deploy as /etc/endpointops-privileged/toolkit-update-trust.json, owned by root, mode 0640 or stricter, not writable by group/other. The endpointops-app (web) service account must NOT be able to write this file. Populate TrustedSigningCertificates with the PEM public certificate matching the private key that signs toolkit releases, and pin the exact KeyId that script was invoked with.",
+  "RequireSignedToolkitPackages": true,
+  "TrustedSigningKeyIds": [
+    "endpointops-toolkit-release-v1"
+  ],
+  "TrustedSigningCertificates": [
+    "-----BEGIN CERTIFICATE-----\nREPLACE_WITH_PEM_CERTIFICATE\n-----END CERTIFICATE-----"
+  ],
+  "_comment_rollback": "AllowToolkitVersionRollback governs whether a validly-signed ZIP of an OLDER release than what's currently installed is accepted. Default false: run_toolkit_update() reads the currently-installed Version from APP_ROOT/EndpointOps.manifest.json and refuses anything older (re-applying the SAME version is still allowed; only strictly-older is blocked). Set true only for a deliberate, one-off rollback, then set it back to false.",
+  "AllowToolkitVersionRollback": false,
+  "_comment_git": "Governs the separate git-ref (--git-ref) deploy path used by 'endpointops-toolkit-update --git-ref <tag>'. Unlike the ZIP scheme above, there is no artifact to sign -- trust is pinned onto a GPG-signed annotated git tag instead. Release the tag with 'git tag -s <tag> -u <TrustedGitTagSigningFingerprints value>' before deploying it. Leaving RequireSignedGitTag true with no fingerprints/keys pinned makes every git-ref deploy fail closed (refuses to apply anything), it does not silently fall back to unsigned.",
+  "RequireSignedGitTag": true,
+  "TrustedGitTagSigningFingerprints": [
+    "REPLACE_WITH_40_CHAR_GPG_FINGERPRINT"
+  ],
+  "TrustedGitTagSigningPublicKeys": [
+    "-----BEGIN PGP PUBLIC KEY BLOCK-----\nREPLACE_WITH_ARMORED_GPG_PUBLIC_KEY\n-----END PGP PUBLIC KEY BLOCK-----"
+  ]
+}

@@ -1,0 +1,27 @@
+# Pinned Python dependencies for the EndpointOps server, broker, signer, and
+# related tooling under Server/. Keep these pins in sync with the copies in
+# install-endpointops-server.sh, install-endpointops-server-helper.sh,
+# endpointops-toolkit-update.sh, endpointops-privileged-helper.py's
+# PIP_DEPENDENCY_PACKAGES, and .github/workflows/tests.yml /
+# security-scan.yml -- this file is the canonical source Dependabot tracks;
+# the shell/Python copies exist because the install/broker paths can't
+# `pip install -r` a file that may not have shipped yet on a given host.
+sqlcipher3-binary==0.6.0
+cvss==3.6
+paramiko==5.0.0
+# Explicit as of the Conform policy-signing work: endpointops_agent_ca.py
+# (mTLS CA), endpointops_acme.py (Let's Encrypt), and
+# endpointops_policy_signing.py (Conform desired-state-policy signing) all
+# import this directly, but until now it was only ever installed as an
+# undeclared transitive dependency of paramiko>=3.3's own requirement --
+# a future paramiko release dropping or reworking that dependency would have
+# silently broken mTLS CA issuance, ACME renewal, and Conform policy
+# verification with no pin of ours to catch it. Version matches what
+# paramiko==5.0.0 already resolves today (verified via `pip show cryptography`
+# against a clean install of the pins in this file).
+cryptography==49.0.0
+# Used only by the package-catalogue installer-candidates route, which parses a
+# WinGet manifest after its SHA-256 has been checked against the index. Parsed with
+# yaml.safe_load exclusively. Not a dependency of paramiko or cryptography, so it
+# was never installed before this pin. 6.0.3 was published 2025-09-29.
+PyYAML==6.0.3

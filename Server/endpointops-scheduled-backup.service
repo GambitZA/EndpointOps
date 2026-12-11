@@ -1,0 +1,16 @@
+[Unit]
+Description=EndpointOps Scheduled Backup
+Documentation=file:/opt/endpointops-app/README-Server.md
+After=network.target
+
+[Service]
+Type=oneshot
+User=endpointops
+Group=endpointops
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/EndpointOpsServer.py --config /etc/endpointops/EndpointOps.config.json --run-scheduled-backup
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/etc/endpointops /var/lib/endpointops-app /var/log/endpointops-app

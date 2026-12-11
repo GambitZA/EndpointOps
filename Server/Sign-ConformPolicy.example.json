@@ -1,0 +1,8 @@
+{
+  "_comment": "Copy this file to Sign-ConformPolicy.config.json (same folder) and fill in your own values. Sign-ConformPolicy.config.json is gitignored -- never commit it. This key is deliberately SEPARATE from Sign-Release.config.json's release-signing key (see endpointops_policy_signing.py for why): do not point both config files at the same PEM file. AllowedOrigin/Port are used only by EndpointOpsConformSigner.py (the GUI companion) -- Sign-ConformPolicy.py itself ignores them. Both tools share this one file so PrivateKeyPath/KeyId can never drift between them.",
+  "PrivateKeyPath": "C:\\path\\to\\your\\conform-policy-keys\\endpointops-conform-policy-signing.pem",
+  "KeyId": "endpointops-conform-policy-signing-v1",
+  "AllowedOrigin": "https://your-core-server:4431",
+  "Port": 47631,
+  "AllowNewScripts": false
+}

@@ -1,0 +1,30 @@
+[Unit]
+Description=EndpointOps System Maintenance Broker
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/sbin/endpointops-privileged-helper process-dependency-queue --queue-dir /var/lib/endpointops-app/dependency-requests --report-path /var/lib/endpointops-app/system-update-last.json --state-path /var/lib/endpointops-app/system-update-state.json --upload-dir /var/lib/endpointops-app/system-update-uploads --dependency-report-path /var/lib/endpointops-app/dependency-update-last.json --enable-file /etc/endpointops-privileged/dependency-update.enabled --report-owner endpointops --report-group endpointops --cooldown-seconds 900 --signing-secret-file /etc/endpointops-privileged/request-signing.key --operation-allowlist-file /etc/endpointops-privileged/operation-allowlist.json --approval-dir /etc/endpointops-privileged/approved-requests --toolkit-trust-file /etc/endpointops-privileged/toolkit-update-trust.json
+WorkingDirectory=/
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+# Additional systemd sandboxing (ProtectKernelTunables/Modules/ControlGroups,
+# ProtectClock/Hostname, RestrictSUIDSGID/Realtime, RestrictAddressFamilies)
+# was attempted in v12.26.07.0.23 and reverted the same day after live
+# testing on a sandbox server: apt-get's internal HTTP method process needs
+# to setresuid() from root down to the unprivileged _apt user, and on that
+# system nearly every one of those directives -- tested individually against
+# a real `apt-get update`, not just this unit's usual empty-queue no-op --
+# caused "Failed to set new user ids - setresuid (Operation not permitted)",
+# which would have silently broken automated fleet package maintenance
+# fleet-wide. Only ProtectControlGroups=true survived in isolation, but that
+# alone wasn't judged worth the risk of a false sense of hardening without
+# testing the full combination against a real dnf/yum/zypper install too, not
+# just apt. If this is revisited, it needs a full real package-manager
+# install cycle tested end-to-end on every supported distro, not a bisect
+# against a single command.

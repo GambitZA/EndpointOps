@@ -1,0 +1,911 @@
+{
+  "SchemaVersion": "26.12.11",
+  "ToolNames": {
+    "Configurator": "EndpointOpsCore",
+    "Updater": "EndpointOps"
+  },
+  "LocalRoot": "C:\\ProgramData\\YourOrg\\EndpointOps",
+  "NetworkRoot": "\\\\SERVER\\Share\\EndpointOps",
+  "SupportShare": "\\\\SERVER\\Share\\EndpointOps\\Support",
+  "ConfigShare": "\\\\SERVER\\Share\\EndpointOps\\Config",
+  "LogShare": "\\\\SERVER\\Share\\EndpointOps\\Logs",
+  "ExclusionList": "Exclusions.csv",
+  "UninstallList": "UninstallList.csv",
+  "RequiredFilesManifest": "RequiredFiles.json",
+  "RequiredFiles": [],
+  "PowerShell": {
+    "Executable": "powershell.exe",
+    "NoProfile": true,
+    "ExecutionPolicyBypass": false
+  },
+  "ScheduledTask": {
+    "TaskName": "EndpointOps",
+    "TaskPath": "\\YourOrg\\",
+    "RunAsAccount": "DOMAIN\\gmsaEndpointOps$",
+    "RunLevelHighest": true,
+    "Trigger": "Daily",
+    "DailyTime": "03:00",
+    "AtLogon": false,
+    "ExecutionTimeLimitMinutes": 240
+  },
+  "Winget": {
+    "Silent": true,
+    "DisableInteractivity": true,
+    "AcceptPackageAgreements": true,
+    "AcceptSourceAgreements": true,
+    "IncludeUnknown": false,
+    "IncludePinned": false,
+    "UninstallPrevious": false,
+    "AllowReboot": false,
+    "Scope": "machine",
+    "Source": "",
+    "ExecutablePath": "",
+    "ExecutableDiscoveryMode": "ConfiguredPathFirst",
+    "ExtraArgs": [],
+    "ResetSourcesBeforeRun": false,
+    "ResetSourcesForce": true
+  },
+  "PackageCatalog": {
+    "Enabled": false,
+    "WinGetIndexUrl": "https://cdn.winget.microsoft.com/cache/source2.msix",
+    "StoreSearchEnabled": false,
+    "StoreSearchUrl": "https://storeedgefd.dsx.mp.microsoft.com/v9.0/manifestSearch",
+    "Notes": "Upstream package catalogue for Core's package search and pre-signature policy validation. Identity only -- no installer URLs or hashes are stored or served. See Server/endpointops-packagecatalog-refresh.py."
+  },
+  "WinGetPrereq": {
+    "Enabled": false,
+    "MsixBundleRelativePath": "Prereqs\\WinGet\\Microsoft.DesktopAppInstaller.msixbundle",
+    "VCLibsRelativePath": "Prereqs\\WinGet\\Microsoft.VCLibs.x64.14.00.Desktop.appx",
+    "UiXamlRelativePath": "Prereqs\\WinGet\\Microsoft.UI.Xaml.2.8.appx",
+    "Notes": "When Enabled, EndpointOps.ps1 checks for winget.exe before WinGet-dependent phases and installs it from these locally-synced artifacts (via RequiredFiles/RequiredFilesSync) if missing. Off by default; requires the corresponding RequiredFiles entries pointing at the artifacts on SupportShare."
+  },
+  "UpdateOptions": {
+    "Enabled": true,
+    "PatchWinGetApplications": true,
+    "PatchWindowsUpdate": false,
+    "PatchOtherMicrosoftSoftware": false,
+    "WindowsUpdateMode": "ScanOnly",
+    "OtherMicrosoftSoftwareMode": "ScanOnly",
+    "UseMicrosoftUpdateService": false,
+    "OnlyApplyNMinusOne": false,
+    "NMinusOneDelayDays": 30,
+    "MinimumPatchAgeDays": 0,
+    "IncludeDrivers": false,
+    "IncludeFirmware": false,
+    "AutoReboot": false,
+    "MaxUpdatesPerRun": 0,
+    "ExternalCommandTimeoutSeconds": 3600,
+    "WindowsUpdateTimeoutSeconds": 7200,
+    "TreatWindowsUpdateFailuresAsFatal": true,
+    "Notes": "UpdateOptions.Enabled is a master switch. WinGet application patching is explicit. Windows Update/Microsoft Update are disabled by default; when enabled, they start in ScanOnly for piloting and always select available Microsoft/OS updates immediately. N-1 behavior applies only to third-party WinGet application updates; Microsoft package IDs and OS/Microsoft Update selections are exempt."
+  },
+  "UpdateOptionsRules": [],
+  "DeliveryOptimization": {
+    "Enabled": false,
+    "Mode": "ScanOnly",
+    "DownloadMode": 2,
+    "EnsureServiceRunning": true,
+    "Notes": "Ensures Windows Delivery Optimization (DoSvc) is configured fleet-wide via the standard DODownloadMode policy. Disabled by default. ScanOnly reports drift only; Enforce sets HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization\\DODownloadMode to DownloadMode and starts DoSvc if EnsureServiceRunning is true. This does not intercept or proxy any Windows Update traffic -- it only toggles Microsoft's own peer-caching policy. DownloadMode 2 (Group) scopes peer sharing to the AD site/domain by default, which is usually the right choice alongside WSUS/SCCM. DownloadMode: 0=Off, 1=LAN, 2=Group (recommended for domain), 3=Internet peers, 99=Simple, 100=Bypass."
+  },
+  "Pinning": {
+    "Enabled": true,
+    "ForceRefreshPins": true
+  },
+  "Uninstall": {
+    "Enabled": false,
+    "Silent": true,
+    "DisableInteractivity": true,
+    "AcceptSourceAgreements": true,
+    "Scope": "machine",
+    "ExtraArgs": []
+  },
+  "FileNames": {
+    "ConfiguratorHtml": "EndpointOpsCore.html",
+    "ConfiguratorScript": "EndpointOpsCore.ps1",
+    "UpdaterScript": "EndpointOps.ps1",
+    "ConfigFile": "EndpointOps.config.json",
+    "ConfigTemplateFile": "EndpointOps.config.template.json",
+    "ScheduledTaskInstallerScript": "Install-EndpointOpsScheduledTask.ps1",
+    "ValidatorScript": "Validate-EndpointOpsConfig.ps1",
+    "ExclusionList": "Exclusions.csv",
+    "UninstallList": "UninstallList.csv",
+    "RequiredFilesManifest": "RequiredFiles.json",
+    "HashScript": "Get-EndpointOpsFileHashes.ps1",
+    "SigningScript": "Sign-EndpointOpsScripts.ps1",
+    "UserPromptScript": "EndpointOpsUserPrompt.ps1",
+    "UserPromptTaskInstallerScript": "Install-EndpointOpsUserPromptTask.ps1",
+    "Readme": "README.md",
+    "BestPracticeGuide": "BEST-PRACTICE-CONFIGURATION-GUIDE.md",
+    "EppGuide": "EPP-FRIENDLY-CONFIGURATION-GUIDE.md",
+    "Changelog": "CHANGELOG.md",
+    "SetupGuide": "SETUP-GUIDE.md",
+    "ComplianceList": "ComplianceSoftware.csv",
+    "LinuxUpdaterScript": "Linux/LinuxEndpointOps.py",
+    "LinuxConfigTemplate": "Linux/linux-endpointops.config.template.json",
+    "LinuxRequiredSoftware": "Linux/LinuxRequiredSoftware.csv",
+    "DashboardHtml": "",
+    "DashboardHtmlNote": "DEPRECATED. EndpointOpsDashboard.html no longer exists; its views are nav items inside Core. Nothing reads this entry by name. Blanked rather than removed because Assert-ConfigSchemaStrict rejects a config carrying a property the template lacks -- see WebServer.DashboardPortNote.",
+    "MainServer": "Server/EndpointOpsServer.py",
+    "ServerInstaller": "Server/install-endpointops-server.sh",
+    "RequestProcessorTaskInstallerScript": "Install-EndpointOpsRequestProcessorTask.ps1",
+    "LinuxSetupGuide": "Linux/LINUX-SETUP-GUIDE.md",
+    "LinuxCheckOnlyService": "Linux/endpointops-checkonly.service",
+    "LoginHtml": "EndpointOpsLogin.html",
+    "ServerHelper": "Server/install-endpointops-server-helper.sh",
+    "StandardReadme": "Standard/README-Standard.md",
+    "WindowsStandardAgent": "Standard/windows/EndpointOpsStandardAgent.ps1",
+    "WindowsStandardInstaller": "Standard/windows/Install-EndpointOpsStandardAgent.ps1",
+    "LinuxStandardAgent": "Standard/linux/endpointops-standard-agent.py",
+    "LinuxStandardInstaller": "Standard/linux/install-endpointops-standard-agent.sh",
+    "StandardDependencyManifest": "Standard/dependency-manifest.json",
+    "MacOSStandardAgent": "Standard/macos/endpointops-standard-agent.py",
+    "MacOSStandardInstaller": "Standard/macos/install-endpointops-standard-agent.sh",
+    "TrayCompanionScript": "EndpointOpsTray.ps1",
+    "TrayCompanionTaskInstallerScript": "Install-EndpointOpsTrayTask.ps1"
+  },
+  "UserPrompt": {
+    "Enabled": false,
+    "Message": "Updates will begin shortly as per the IT maintenance schedule.",
+    "PromptTaskName": "EndpointOpsUserPrompt",
+    "PromptTaskPath": "\\YourOrg\\",
+    "PromptTrigger": "Daily",
+    "PromptDailyTime": "02:45",
+    "PromptAtLogon": false,
+    "UpdaterTaskName": "EndpointOps",
+    "UpdaterTaskPath": "\\YourOrg\\",
+    "PostponeMinutes": 240,
+    "MaxSkips": 2,
+    "CountPickDateTimeAsSkip": true,
+    "RunUpdaterWhenMaxSkipsReached": true,
+    "RestartAfterMaxSkips": false,
+    "RestartCountdownSeconds": 900,
+    "RestartBusinessHoursStart": "08:00",
+    "RestartBusinessHoursEnd": "18:00",
+    "ResetSkipCountAfterUpdaterRun": true,
+    "AllowPickDateTime": true,
+    "StartUpdaterTaskOnUpdate": true,
+    "BestEffortRescheduleTask": true,
+    "RespectDeferralState": true,
+    "ShowLastSuccessfulUpdate": true,
+    "ContactServiceDeskEnabled": true,
+    "ServiceDeskEmail": "servicedesk@example.com",
+    "ServiceDeskSubject": "Endpoint update assistance request",
+    "ServiceDeskBody": "Hello Service Desk,\n\nI need assistance with endpoint updates on my computer.\n\nComputer: %COMPUTERNAME%\n\nThank you.",
+    "RequestQueuePath": "",
+    "MaxDeferralMinutes": 10080,
+    "RequestProcessorTaskName": "EndpointOpsPromptRequestProcessor",
+    "RequestProcessorTaskPath": "\\YourOrg\\",
+    "RequestProcessorDailyTime": "02:50",
+    "MaxRequestAgeMinutes": 1440,
+    "MaxRequestsPerRun": 20,
+    "StartRequestProcessorTaskOnUserChoice": true,
+    "RequestProcessorIntervalMinutes": 15,
+    "RequestProcessorAtLogon": true
+  },
+  "Logging": {
+    "CentralLogMode": "Timestamped",
+    "WriteSummaryJson": true
+  },
+  "Compliance": {
+    "Enabled": false,
+    "CheckSecureBoot": true,
+    "CheckBitLocker": true,
+    "BitLockerMountPoint": "C:",
+    "SoftwareChecksEnabled": false,
+    "SoftwareList": "ComplianceSoftware.csv",
+    "InstallShare": "\\\\SERVER\\Share\\EndpointOps\\Compliance",
+    "InstallMissingSoftware": false,
+    "FailRunOnComplianceInstallFailure": false,
+    "CheckHardwareSecurity": true,
+    "SecureBootRequired": true,
+    "BitLockerRequired": true,
+    "RequiredApps": []
+  },
+  "Linux": {
+    "Version": "26.12.11",
+    "Enabled": true,
+    "StateDir": "/var/lib/endpointops",
+    "LogDir": "/var/lib/endpointops/logs",
+    "CentralLogDir": "",
+    "WriteSummaryJson": true,
+    "LockFile": "/var/lib/endpointops/run.lock",
+    "PackageUpdates": {
+      "Enabled": true,
+      "Mode": "CheckOnly",
+      "RefreshMetadata": true,
+      "TargetPackages": [],
+      "ExcludedPackages": [],
+      "AllowKernelUpdates": false,
+      "KernelPackages": [
+        "linux-image-generic",
+        "linux-generic",
+        "linux-headers-generic",
+        "linux-modules",
+        "linux-modules-extra",
+        "linux-azure",
+        "linux-aws",
+        "linux-gcp",
+        "linux-oem",
+        "kernel",
+        "kernel-core",
+        "kernel-modules",
+        "kernel-modules-extra",
+        "kernel-devel",
+        "kernel-headers",
+        "kernel-default",
+        "kernel-default-base",
+        "kernel-default-devel",
+        "kernel-firmware"
+      ],
+      "AllowOSReleaseUpgrade": false,
+      "OSReleaseUpgradeCommand": [],
+      "AutoReboot": false,
+      "RebootCommand": [
+        "/sbin/shutdown",
+        "-r",
+        "+1",
+        "Endpoint updates require reboot"
+      ],
+      "ExtraArgs": []
+    },
+    "Compliance": {
+      "Enabled": true,
+      "CheckSecureBoot": true,
+      "SecureBootRequired": false,
+      "CheckDiskEncryption": true,
+      "DiskEncryptionRequired": false,
+      "RequiredSoftwareFile": "LinuxRequiredSoftware.csv",
+      "RequiredSoftware": [],
+      "InstallRoot": "/opt/endpointops/support",
+      "InstallMissingSoftware": false,
+      "FailRunOnComplianceInstallFailure": false,
+      "RecheckAfterRemediation": true
+    },
+    "IntegrityCheck": {
+      "Enabled": true,
+      "RequireInstalledArtifactSignature": false,
+      "TrustedUpdateSigningKeyIds": [],
+      "TrustedUpdateSigningCertificates": [],
+      "TrustedUpdateSigningCertificateFiles": []
+    },
+    "AgentUpdate": {
+      "Enabled": false,
+      "SourceDir": "",
+      "MaxManifestAgeDays": 0
+    },
+    "HardwareInventory": {
+      "Enabled": false,
+      "IncludeIdentifiers": true,
+      "IncludeMemoryModules": true,
+      "IncludeDisks": true,
+      "CollectEveryNRuns": 24,
+      "MaxItems": 64
+    },
+    "EppInventory": {
+      "Enabled": true
+    },
+    "SoftwareInventory": {
+      "Enabled": false,
+      "MaxItems": 2000,
+      "IncludePublisher": true
+    },
+    "ServiceChecks": {
+      "Enabled": false,
+      "FailWhenMissing": true,
+      "FailWhenNotRunning": true,
+      "Checks": []
+    },
+    "ComplianceProducts": {
+      "Enabled": false,
+      "Products": []
+    }
+  },
+  "RequiredFilesSync": {
+    "Enabled": true,
+    "StrictPathValidation": true,
+    "VerifySourceHash": true,
+    "VerifyDestinationHash": true,
+    "AtomicCopy": true,
+    "RequireSha256": true
+  },
+  "Branding": {
+    "Enabled": false,
+    "ClientName": "Your Organization",
+    "LogoPath": "",
+    "LogoDataUri": "",
+    "LogoFileName": "",
+    "LogoAltText": "Client logo",
+    "ConfiguratorLogoEnabled": true,
+    "UserPromptLogoEnabled": true,
+    "DashboardLogoEnabled": true,
+    "MaxLogoBytes": 262144,
+    "AllowedLogoTypes": [
+      "image/png",
+      "image/jpeg",
+      "image/gif"
+    ],
+    "ProductName": "EndpointOps",
+    "Platform": "EndpointOps Platform",
+    "Server": "EndpointOps Server",
+    "Agent": "EndpointOps Agent",
+    "StandardAgent": "EndpointOps Standard Agent",
+    "Configurator": "EndpointOps Core",
+    "Dashboard": "EndpointOps Dashboard",
+    "TrayCompanion": "EndpointOps Tray Companion"
+  },
+  "WebServer": {
+    "Enabled": false,
+    "BindAddress": "127.0.0.1",
+    "ConfiguratorPort": 4431,
+    "DashboardPort": 4432,
+    "DashboardPortNote": "DEPRECATED and ignored since the Dashboard became nav items inside Core. No listener is started on this port. The key is retained only because Assert-ConfigSchemaStrict rejects a config carrying a property the template lacks, and endpointops-toolkit-update.sh preserves it across upgrades -- removing it from the template alone would make every already-deployed config unsavable through the PowerShell configurator. Safe to delete from both together, never from one.",
+    "ConfigPath": "/etc/endpointops/EndpointOps.config.json",
+    "DataDir": "/var/lib/endpointops-app",
+    "LogDir": "/var/log/endpointops-app",
+    "AssetDir": "/var/lib/endpointops-app/assets",
+    "RequireLocalhostByDefault": true,
+    "TlsEnabled": true,
+    "TlsCertFile": "/etc/endpointops/secrets/webapp.crt",
+    "TlsKeyFile": "/etc/endpointops/secrets/webapp.key",
+    "TrustProxyHeaders": false,
+    "TrustedProxySubnets": [
+      "127.0.0.1/32",
+      "::1/128"
+    ],
+    "TlsManagedSelfSigned": true,
+    "TlsSelfSignedDays": 825,
+    "TlsCertificateNote": "Installer-generated self-signed HTTPS certificate. Replace with a trusted certificate or terminate TLS at a reverse proxy for production.",
+    "TlsMode": "manual",
+    "TlsTerminatedByProxy": false,
+    "TlsTerminatedByProxyNote": "Set true when a reverse proxy (nginx, Caddy, a tunnel) terminates TLS for the hostname in AgentApi.ServerUrl. Agents then validate THAT certificate, not the one below, so an enrolment package correctly carries no pin and the local certificate may stay self-signed. Leave false when agents connect to this listener directly. Implied when TrustProxyHeaders is true and TrustedProxySubnets is non-empty.",
+    "TlsModeNote": "How the server obtains its HTTPS cert: 'manual' (use TlsCertFile/TlsKeyFile), 'selfsigned' (auto-generate a stable self-signed cert; agents pin its SHA-256 -- LAN/no-DNS fallback), or 'letsencrypt' (ACME-issued CA-trusted cert for a public domain -- the preferred path; agents validate via the trust store and are NOT pinned).",
+    "LetsEncrypt": {
+      "Enabled": false,
+      "Domains": [],
+      "AccountEmail": "",
+      "AgreeTos": false,
+      "Staging": false,
+      "DirectoryUrl": "",
+      "CertDir": "",
+      "ChallengeBind": "0.0.0.0",
+      "ChallengePort": 80,
+      "RenewBeforeDays": 30,
+      "_Note": "Set TlsMode='letsencrypt', Enabled=true, list your public Domains, set AccountEmail, and AgreeTos=true to accept the CA terms. The endpointops-acme-renew.timer obtains/renews the cert over HTTP-01 (port 80 must reach this host from the internet). Use Staging=true first to avoid the production rate limit while testing. Renewal runs when fewer than RenewBeforeDays days remain."
+    }
+  },
+  "Dashboard": {
+    "Enabled": true,
+    "EnabledNote": "DEPRECATED and ignored. This flag is read nowhere in EndpointOpsServer.py and never gated anything; the data settings below are what actually apply. Retained for the same strict-schema reason as WebServer.DashboardPortNote.",
+    "EndpointStatusDirs": [
+      "/var/lib/endpointops-app/endpoint-status",
+      "/var/lib/endpointops/logs"
+    ],
+    "ReportOutputDir": "/var/lib/endpointops-app/reports",
+    "StaleAfterHours": 72,
+    "MaxSummaryFileBytes": 1048576,
+    "MaxRecords": 5000,
+    "AllowCsvExport": true,
+    "AllowPdfExport": true
+  },
+  "Authentication": {
+    "Enabled": true,
+    "SessionCookieName": "EndpointOpsSession",
+    "SessionHours": 8,
+    "IdleTimeoutMinutes": 60,
+    "SessionSecretFile": "/var/lib/endpointops-app/auth/session-secret.key",
+    "CookieSecure": true,
+    "RequireAdminForConfigChanges": true,
+    "LoginThrottleEnabled": true,
+    "LoginThrottleMaxFailures": 8,
+    "LoginThrottleWindowSeconds": 300,
+    "LoginThrottleLockoutSeconds": 900,
+    "RoleModel": {
+      "Viewer": "Read dashboard and reports only.",
+      "Operator": "Run scans, view endpoint status, and export reports.",
+      "PatchAdmin": "Manage update policy and patch actions.",
+      "StandardAdmin": "Enroll agents, manage tags, and queue agent lifecycle jobs.",
+      "Deployer": "Create enrollment tokens and packages for Standard agent deployment.",
+      "SystemAdmin": "Use system maintenance, toolkit update, and server operations features.",
+      "SecurityAuditor": "View audit logs, compliance reports, and security/accountability evidence.",
+      "SuperAdmin": "Full control. Legacy admin role is treated as SuperAdmin."
+    }
+  },
+  "LocalAccounts": {
+    "Enabled": true,
+    "UsersFile": "/var/lib/endpointops-app/auth/users.json",
+    "MinimumPasswordLength": 12
+  },
+  "Ldap": {
+    "Enabled": false,
+    "ProviderName": "Active Directory",
+    "ServerUri": "ldaps://dc.example.com:636",
+    "UseStartTLS": false,
+    "BaseDN": "DC=example,DC=com",
+    "BindDN": "",
+    "BindPasswordFile": "/etc/endpointops/secrets/ldap-bind-password",
+    "UserSearchFilter": "(|(sAMAccountName={username})(userPrincipalName={username})(mail={username}))",
+    "RequiredGroupDN": "",
+    "AdminGroupDN": "",
+    "DefaultRoles": [
+      "viewer"
+    ],
+    "LdapSearchCommand": "ldapsearch",
+    "TimeoutSeconds": 20
+  },
+  "Sso": {
+    "Enabled": false,
+    "ProviderName": "Cloud SSO",
+    "ClientId": "",
+    "ClientSecretFile": "/etc/endpointops/secrets/oidc-client-secret",
+    "AuthorizationEndpoint": "",
+    "TokenEndpoint": "",
+    "UserInfoEndpoint": "",
+    "RedirectUri": "",
+    "Scopes": [
+      "openid",
+      "email",
+      "profile"
+    ],
+    "AllowedEmailDomains": [],
+    "AllowedUsers": [],
+    "AdminUsers": [],
+    "DefaultRoles": [
+      "viewer"
+    ],
+    "TimeoutSeconds": 30
+  },
+  "Dependencies": {
+    "AllowWebUpdate": true,
+    "PackageManager": "auto",
+    "InstallLdapTools": false,
+    "TimeoutSeconds": 900,
+    "LastReportPath": "/var/lib/endpointops-app/dependency-update-last.json",
+    "PrivilegedHelper": "/usr/local/sbin/endpointops-privileged-helper",
+    "RequireWebUpdateConfirmation": false,
+    "RequestQueueDir": "/var/lib/endpointops-app/dependency-requests",
+    "EnableFile": "/etc/endpointops-privileged/dependency-update.enabled",
+    "TryStartBrokerService": true,
+    "MaxTimeoutSeconds": 1800,
+    "CooldownSeconds": 900,
+    "ReportOwner": "endpointops",
+    "ReportGroup": "endpointops",
+    "StatePath": "/var/lib/endpointops-app/dependency-update-state.json",
+    "RequireSignedQueueRequests": true,
+    "QueueSigningSecretFile": "/etc/endpointops-privileged/request-signing.key",
+    "QueueSigningKeyId": "endpointops-privileged-queue-v1",
+    "RequireRootApproval": true,
+    "RootApprovalDir": "/etc/endpointops-privileged/approved-requests",
+    "OperationAllowlistFile": "/etc/endpointops-privileged/operation-allowlist.json"
+  },
+  "Deployment": {
+    "Mode": "Enterprise",
+    "FleetRolloutPaused": false,
+    "EnableStandardFeatures": false,
+    "DefaultEndpointGroup": "Default Standard",
+    "Notes": "Installer requires either Enterprise or Standard mode. Modes are mutually exclusive: Enterprise disables Standard Agent API/enrollment; Standard disables LDAP/OIDC.",
+    "AllowedModes": [
+      "Enterprise",
+      "Standard"
+    ],
+    "ModeExclusivity": "Enterprise and Standard modes are mutually exclusive. Enterprise mode disables AgentApi/StandardDeployment. Standard mode disables LDAP and SSO."
+  },
+  "AgentApi": {
+    "Enabled": false,
+    "BasePath": "/api/agent",
+    "RequireHttps": true,
+    "CheckInIntervalMinutes": 60,
+    "PolicyCheckIntervalMinutes": 10,
+    "PolicyCheckIntervalSeconds": 0,
+    "TelemetryIntervalMinutes": 1440,
+    "EnrollmentTokenHours": 24,
+    "DefaultMaxUses": 1,
+    "EnrollThrottleEnabled": true,
+    "EnrollThrottleWindowSeconds": 300,
+    "EnrollThrottleMaxFailures": 10,
+    "EnrollThrottleLockoutSeconds": 900,
+    "TokensFile": "/var/lib/endpointops-app/standard/enrollment-tokens.json",
+    "EndpointsFile": "/var/lib/endpointops-app/standard/endpoints.json",
+    "JobsFile": "/var/lib/endpointops-app/standard/jobs.json",
+    "ReportsDir": "/var/lib/endpointops-app/endpoint-status/standard",
+    "MaxReportBytes": 16777216,
+    "ServerUrl": "",
+    "RequireClientCertificate": false,
+    "MtlsPort": 4433,
+    "MtlsBindAddress": "",
+    "ClientCertValidityDays": 30,
+    "ClientCertReissueThresholdDays": 10,
+    "ClientCaCertFile": "/var/lib/endpointops-app/agent-mtls/ca.crt",
+    "ClientCaKeyFile": "/etc/endpointops-privileged/webapp-secrets/agent-mtls-ca.key",
+    "RevokedClientCertSerialsFile": "/var/lib/endpointops-app/standard/revoked-client-cert-serials.json"
+  },
+  "Repository": {
+    "Enabled": false,
+    "Path": "/var/lib/endpointops-app/repository",
+    "AllowPackageDownload": false,
+    "WindowsPath": "/var/lib/endpointops-app/repository/windows",
+    "LinuxPath": "/var/lib/endpointops-app/repository/linux",
+    "ManifestPath": "/var/lib/endpointops-app/repository/repository-manifest.json"
+  },
+  "StandardDeployment": {
+    "Enabled": false,
+    "PreferredMode": "PullAgent",
+    "AllowPushWizard": false,
+    "StorePushCredentials": false,
+    "EnrollmentPackageOutputDir": "/var/lib/endpointops-app/enrollment-packages",
+    "WindowsAgentInstallRoot": "C:\\ProgramData\\EndpointOpsStandard",
+    "LinuxAgentInstallRoot": "/opt/endpointops-standard-agent",
+    "WindowsDependencies": [
+      "PowerShell",
+      "TLS 1.2",
+      "Scheduled Tasks"
+    ],
+    "LinuxDependencies": [
+      "python3",
+      "curl",
+      "ca-certificates",
+      "openssl",
+      "systemd"
+    ],
+    "MacOSAgentInstallRoot": "/Library/Application Support/EndpointOpsStandard",
+    "MacOSDependencies": [
+      "python3",
+      "launchd",
+      "curl"
+    ]
+  },
+  "ToolkitUpdate": {
+    "Enabled": true,
+    "InstalledVersion": "26.12.11",
+    "UpdateCommand": "/usr/local/sbin/endpointops-toolkit-update",
+    "BackupDir": "/var/backups/endpointops-app",
+    "Mode": "SystemMenuQueued",
+    "Notes": "Configurator System menu can upload a newer toolkit ZIP and queue the root-owned updater, or use Update to latest (verified) to pull the newest signed release via git instead. The remote URL and deploy key are deliberately NOT stored here -- they live only in the root-only /etc/endpointops-privileged/toolkit-git-update.json, which this unprivileged web process cannot read, so a compromised web app can request a pull but cannot redirect it. Update to latest (verified) is the primary update path and is only gated by SystemUpdate.Enabled, not a separate opt-in -- AllowWebUpdate below gates ZIP uploads specifically. GitRef below is only a UI default suggestion, not the source of truth.",
+    "AllowWebUpdate": true,
+    "UploadDir": "/var/lib/endpointops-app/system-update-uploads",
+    "GitRef": "main"
+  },
+  "Backup": {
+    "Enabled": true,
+    "AllowWebRestore": false,
+    "RestoreUploadDir": "/var/lib/endpointops-app/system-restore-uploads",
+    "ScheduledBackupEnabled": false,
+    "ScheduledBackupDir": "/var/lib/endpointops-app/scheduled-backups",
+    "ScheduledBackupRetentionCount": 7,
+    "ScheduledBackupPassphraseFile": "/etc/endpointops/secrets/scheduled-backup-passphrase",
+    "Notes": "Configurator System menu can download a full, passphrase-encrypted backup archive (config, DataDir, and /etc/endpointops/secrets) and queue a root-owned restore. Trust/signing material under /etc/endpointops-privileged is never included in a backup and must be re-provisioned separately if restoring to a new host. Restoring is disabled by policy until AllowWebRestore=true. When ScheduledBackupEnabled is true, endpointops-scheduled-backup.timer runs an unattended backup daily, encrypted with the passphrase in ScheduledBackupPassphraseFile (root-owned, never stored in this config), written to ScheduledBackupDir, keeping only the newest ScheduledBackupRetentionCount archives."
+  },
+  "Retention": {
+    "EndpointReportRetentionDays": 90,
+    "EndpointReportKeepLatest": 10,
+    "AuditLogMaxBytes": 52428800,
+    "VulnerabilityHistoryRetentionDays": 180
+  },
+  "VulnerabilityScanning": {
+    "Enabled": false,
+    "TimeoutSeconds": 30,
+    "WindowsEnabled": false,
+    "WindowsHistoryMonths": 24,
+    "NvdApiKeyFile": "/etc/endpointops/secrets/nvd-api-key",
+    "NvdCacheDays": 7,
+    "ThirdPartyWindowsApps": {
+      "Enabled": false,
+      "DiscoveryBatchSize": 20,
+      "AutoApproveConfidenceThreshold": 0,
+      "Apps": [
+        {"Name": "7-Zip", "NamePattern": "7-Zip", "CpeVendor": "7-zip", "CpeProduct": "7-zip"},
+        {"Name": "Google Chrome", "NamePattern": "Google Chrome", "CpeVendor": "google", "CpeProduct": "chrome"}
+      ]
+    },
+    "Notes": "Phase 1: Linux/macOS via OSV.dev (https://osv.dev), no account/API key needed. Matches each Linux endpoint's InstalledSoftware against real package-name+ecosystem+version keys built from ID/VERSION_ID reported in /etc/os-release -- no fuzzy name matching, so unrecognized distros and macOS (OSV has no Homebrew ecosystem at all) are skipped rather than given unreliable results. Phase 2 (WindowsEnabled): Standard-mode Windows OS updates via the MSRC CVRF API (https://api.msrc.microsoft.com), also free/no account needed -- matches each Windows endpoint's reported build+UBR against a locally cached catalog of KB fix builds, going back WindowsHistoryMonths calendar months on first run. Enterprise-mode Windows and unrecognized/unsupported Windows builds are skipped, not guessed at. Phase 3 (ThirdPartyWindowsApps.Enabled): curated third-party Windows application CVEs via the free NVD CPE API (https://services.nvd.nist.gov) -- applies to ALL Windows endpoints, Enterprise and Standard alike. Each Apps row's NamePattern is matched case-insensitively as a substring against an endpoint's InstalledSoftware display names; on a match the reported version is looked up as an exact cpe:2.3:a:CpeVendor:CpeProduct:version string, so unlike the name match itself, the CVE match is never fuzzy. Add more rows to cover more curated apps -- 7-Zip/Chrome ship as examples, not an exhaustive list. Unauthenticated NVD access is rate-limited to 5 requests/30s; requesting a free API key (https://nvd.nist.gov/developers/request-an-api-key) and pointing NvdApiKeyFile at it raises this to 50/30s -- strongly recommended once more than a couple of curated apps are enabled. NvdCacheDays controls how long an already-looked-up (vendor, product, version) triple is trusted before being re-queried. When Enabled, WindowsEnabled, or ThirdPartyWindowsApps.Enabled is true, endpointops-vulnerability-scan.timer runs an unattended scan daily; findings surface on the Dashboard's Vulnerabilities column.",
+    "KevCatalog": {
+      "Enabled": true,
+      "Notes": "Flags which of your findings appear in CISA's Known Exploited Vulnerabilities catalogue, and ranks those above higher-severity findings with no known exploit. Unlike the scanning phases above it defaults to ON, because the real switch is whether endpointops-kev-refresh.timer is enabled and the installer enables it; this key exists so an operator can turn the ingest off without touching systemd. Absence means on, so removing the key does not disable it. See Server/endpointops-kev-refresh.py."
+    }
+  },
+  "Conform": {
+    "Enabled": true,
+    "LicensingAuthority": {
+      "LicenseId": "",
+      "ApiKeyFile": "/etc/endpointops/secrets/licensing-api-key",
+      "TlsPinSha256": ""
+    },
+    "Notes": "EndpointOps Conform is a separately licensed automation layer (Core/Conform/Licensing migration plan Sec 2A/3/5). Enabled here is a manual kill switch only -- NOT the real entitlement gate: even with Enabled=true, no policy is ever dispatched to an endpoint unless is_conform_entitled() independently confirms that endpoint's license covers the specific capability requested, continuously re-checked against the Licensing Authority (LicensingAuthority.LicenseId), not just once at install time. LicensingAuthority.ApiKeyFile holds the encrypted bearer credential to that service -- set it from Core's Conform Licensing page (System & Access > Conform Licensing) using 'Save key securely', never by hand-editing this field: pasting a plaintext value here instead works but leaves the key unencrypted on disk. TlsPinSha256 is only needed for a self-signed Licensing Authority deployment; leave blank for one with a real CA-trusted certificate. Desired-state policies themselves are always signed entirely offline with Sign-ConformPolicy.py -- this server never signs one itself -- then added from Core's Conform > Policies page once a license is active."
+  },
+  "SystemUpdate": {
+    "Enabled": true,
+    "AllowWebUpdate": true,
+    "PackageManager": "auto",
+    "TimeoutSeconds": 1800,
+    "MaxTimeoutSeconds": 7200,
+    "CooldownSeconds": 900,
+    "RequestQueueDir": "/var/lib/endpointops-app/dependency-requests",
+    "UploadDir": "/var/lib/endpointops-app/system-update-uploads",
+    "LastReportPath": "/var/lib/endpointops-app/system-update-last.json",
+    "StatePath": "/var/lib/endpointops-app/system-update-state.json",
+    "EnableFile": "/etc/endpointops-privileged/dependency-update.enabled",
+    "RequireSignedQueueRequests": true,
+    "QueueSigningSecretFile": "/etc/endpointops-privileged/request-signing.key",
+    "QueueSigningKeyId": "endpointops-privileged-queue-v1",
+    "RequireRootApproval": true,
+    "RootApprovalDir": "/etc/endpointops-privileged/approved-requests",
+    "OperationAllowlistFile": "/etc/endpointops-privileged/operation-allowlist.json",
+    "TryStartBrokerService": true,
+    "RebootPolicy": "ReportOnly",
+    "Notes": "System menu actions are queued by an authenticated web admin and executed by a root-owned systemd broker. Toolkit update requires only a ZIP upload and optional SHA256."
+  },
+  "AgentUpdate": {
+    "Enabled": false,
+    "RequireStagedRollout": false,
+    "AllowAgentSelfUpdate": false,
+    "AllowServerDirectedUpdate": false,
+    "LatestWindowsAgentVersion": "26.12.11",
+    "LatestLinuxAgentVersion": "26.12.11",
+    "WindowsAgentPath": "/opt/endpointops-app/Standard/windows/EndpointOpsStandardAgent.ps1",
+    "WindowsBrokerPath": "/opt/endpointops-app/Standard/windows/dist/endpointops-broker.exe",
+    "LinuxAgentPath": "/opt/endpointops-app/Standard/linux/endpointops-standard-agent.py",
+    "Notes": "Agents check for updates during normal check-in and pull the latest advertised agent package from the server. Production self-update requires a signed manifest and endpoint-pinned public signing certificate. Configurator/server versions are independent from Standard agent versions. Windows agents also run under an AllSigned scheduled-task execution policy enforcing Authenticode signing; Linux/macOS agents are installed with an immutable filesystem flag (chattr +i / chflags uchg). RequireInstalledArtifactSignature (default false) gates whether the agent's own startup self-check of its installed file fails closed on a mismatch.",
+    "AutoEnableInStandard": true,
+    "AgentPackageVersion": "26.12.11",
+    "BundledWindowsAgentVersion": "26.12.11",
+    "BundledLinuxAgentVersion": "26.12.11",
+    "AllowRemoteUninstall": true,
+    "LatestMacOSAgentVersion": "26.12.11",
+    "MacOSAgentPath": "/opt/endpointops-app/Standard/macos/endpointops-standard-agent.py",
+    "BundledMacOSAgentVersion": "26.12.11",
+    "RequireSignedAgentUpdates": true,
+    "TrustedUpdateSigningKeyIds": [],
+    "TrustedUpdateSigningCertificates": [],
+    "TrustedUpdateSigningCertificateFiles": [],
+    "SignatureAlgorithm": "rsa-pkcs1v15-sha256",
+    "SignatureCanonicalization": "json-sort-keys-no-whitespace-v1",
+    "WindowsAgentManifestPath": "/opt/endpointops-app/Standard/windows/EndpointOpsStandardAgent.ps1.manifest.json",
+    "WindowsAgentSignaturePath": "/opt/endpointops-app/Standard/windows/EndpointOpsStandardAgent.ps1.manifest.sig",
+    "LinuxAgentManifestPath": "/opt/endpointops-app/Standard/linux/endpointops-standard-agent.py.manifest.json",
+    "LinuxAgentSignaturePath": "/opt/endpointops-app/Standard/linux/endpointops-standard-agent.py.manifest.sig",
+    "MacOSAgentManifestPath": "/opt/endpointops-app/Standard/macos/endpointops-standard-agent.py.manifest.json",
+    "MacOSAgentSignaturePath": "/opt/endpointops-app/Standard/macos/endpointops-standard-agent.py.manifest.sig",
+    "RequireInstalledArtifactSignature": false,
+    "WindowsCodeSigningCertificatePath": "/opt/endpointops-app/Standard/windows/EndpointOpsCodeSigning.cer"
+  },
+  "Server": {
+    "Version": "26.12.11"
+  },
+  "AgentTags": {
+    "Enabled": true,
+    "StaticTagsEnabled": true,
+    "DynamicTagsEnabled": true,
+    "DynamicRules": [
+      {
+        "Name": "Windows 11",
+        "Tag": "windows-11",
+        "Enabled": true,
+        "Field": "OS",
+        "Operator": "contains",
+        "Value": "Windows 11"
+      },
+      {
+        "Name": "BitLocker attention",
+        "Tag": "bitlocker-fail",
+        "Enabled": true,
+        "Field": "BitLocker",
+        "Operator": "contains",
+        "Value": "Fail"
+      },
+      {
+        "Name": "Pilot group",
+        "Tag": "pilot",
+        "Enabled": true,
+        "Field": "Group",
+        "Operator": "equals",
+        "Value": "Pilot"
+      }
+    ]
+  },
+  "InventoryVersionBaselines": {
+    "EPPVersion": "",
+    "EPPPatternVersion": "",
+    "DefenderSignatureVersion": "",
+    "Wazuh": "",
+    "Tenable": "",
+    "Commvault": ""
+  },
+  "SoftwareInventory": {
+    "Enabled": false,
+    "MaxItems": 2000,
+    "IncludePublisher": true,
+    "Notes": "When enabled, agents and updater summary JSON include a sanitized installed software name/version inventory. Uninstall strings and install paths are not collected."
+  },
+  "HardwareInventory": {
+    "Enabled": false,
+    "IncludeIdentifiers": true,
+    "IncludeMemoryModules": true,
+    "IncludeDisks": true,
+    "CollectEveryNCheckIns": 24,
+    "MaxItems": 64,
+    "Notes": "When enabled, agents report hardware: manufacturer, model, serial, asset tag, chassis, BIOS vendor/version/release date, CPU, memory modules, disks with media type and health, TPM spec version, UEFI vs legacy boot mode and battery. Collected every check-in but only sent when it changes or CollectEveryNCheckIns elapses, so an unchanged machine does not repeat it in every report. Set IncludeIdentifiers to false to omit serial numbers, asset tags and the SMBIOS UUID."
+  },
+  "NeighbourDiscovery": {
+    "Enabled": false,
+    "MaxEntries": 128,
+    "Notes": "Standard agents only. Off by default. When enabled, each agent reports the devices in its own ARP table (IPv4 addresses and MAC addresses it has recently talked to) so Core can list devices that have no agent. Agents only read the table; they never probe or scan the network."
+  },
+  "EppInventory": {
+    "Enabled": true,
+    "Notes": "Read by the Enterprise agents only (EndpointOps.ps1, LinuxEndpointOps.py), from their own local config. When true (the default) they report the installed endpoint-protection product, its version and pattern version. Set false to collect and report nothing; Core then shows the endpoint's protection as not reported, not as missing. The Standard agents always report it."
+  },
+  "EnterpriseAgentUpdate": {
+    "Enabled": false,
+    "SourceDir": "",
+    "MaxManifestAgeDays": 0,
+    "Notes": "Enterprise agent (EndpointOps.ps1) only, read from its own signed config. Off by default. When Enabled and SourceDir is an absolute path (typically the share the toolkit is published to), each run looks there for EndpointOps.ps1 with its EndpointOps.ps1.manifest.json and EndpointOps.ps1.manifest.sig and replaces the running script only when the manifest verifies against the signing key id and public certificate pinned in the endpoint's local-security-policy.json (TrustedUpdateSigningKeyIds, TrustedUpdateSigningCertificates or TrustedUpdateSigningCertificateFiles; never taken from the share), the file hash matches, the version is strictly newer, and the script's Authenticode signature is valid and matches any pinned thumbprint. Any failure is logged and the current version keeps running. MaxManifestAgeDays 0 means no age limit. The new version runs at the next scheduled run."
+  },
+  "BitLockerEscrow": {
+    "Enabled": false,
+    "PublicKeyFile": "",
+    "PrivateKeyFile": "",
+    "Notes": "When enabled, Windows endpoints seal each BitLocker recovery password to the escrow public key in PublicKeyFile and submit the ciphertext. The Core stores ciphertext it cannot read; revealing a key requires a fresh step-up MFA and the escrow passphrase. Without a readable PublicKeyFile this stays disabled rather than falling back to anything weaker."
+  },
+  "ServiceChecks": {
+    "Enabled": false,
+    "FailWhenMissing": true,
+    "FailWhenNotRunning": true,
+    "Checks": [
+      {
+        "Name": "Example Wazuh Agent",
+        "Enabled": false,
+        "WindowsServiceName": "WazuhSvc",
+        "LinuxServiceName": "wazuh-agent",
+        "MacOsServiceName": "com.wazuh.agent",
+        "ExpectedStatus": "Running"
+      }
+    ],
+    "Notes": "Optional endpoint service checks. Windows agents check service names, Linux agents check systemd services, and macOS agents check launchd labels."
+  },
+  "ComplianceProducts": {
+    "Enabled": false,
+    "Products": [
+      {
+        "Name": "Wazuh",
+        "Enabled": false,
+        "WindowsProgramPatterns": ["Wazuh Agent", "Wazuh"],
+        "WindowsServiceNames": ["WazuhSvc"],
+        "WindowsServiceDisplayPatterns": ["Wazuh"],
+        "LinuxPackageNames": ["wazuh-agent"],
+        "LinuxServiceNames": ["wazuh-agent"],
+        "MacOSPackageIds": ["com.wazuh.pkg.wazuh-agent"],
+        "MacOSLaunchdLabels": ["com.wazuh.agent"]
+      },
+      {
+        "Name": "Tenable",
+        "Enabled": false,
+        "WindowsProgramPatterns": ["Tenable Nessus Agent", "Nessus Agent", "Tenable Agent"],
+        "WindowsServiceNames": ["Tenable Nessus Agent", "nessusagent", "TenableNessusAgent"],
+        "WindowsServiceDisplayPatterns": ["Tenable Nessus Agent", "Nessus Agent"],
+        "LinuxPackageNames": ["NessusAgent", "nessusagent"],
+        "LinuxServiceNames": ["nessusagent"],
+        "MacOSPackageIds": ["com.tenablesecurity.NessusAgent"],
+        "MacOSLaunchdLabels": ["com.tenablesecurity.nessusagent"]
+      },
+      {
+        "Name": "Commvault",
+        "Enabled": false,
+        "WindowsProgramPatterns": ["Commvault", "ContentStore", "Simpana", "iDataAgent"],
+        "WindowsServiceNames": ["GxCVD", "GxEvMgrC", "GxClMgrS"],
+        "WindowsServiceDisplayPatterns": ["Commvault", "Simpana", "Galaxy"],
+        "LinuxPackageNames": ["commvault", "commvault-base", "simpana"],
+        "LinuxServiceNames": ["commvault", "cvd"],
+        "MacOSPackageIds": ["com.commvault.pkg.CommServe", "com.commvault.pkg.FileSystemCore"],
+        "MacOSLaunchdLabels": ["com.commvault.cvlaunchd"]
+      }
+    ],
+    "Notes": "Config-driven endpoint compliance-product detection (backup/EDR-adjacent agents such as Wazuh, Tenable, Commvault -- pre-shipped as examples, not special-cased in code). Windows matches installed-program display names and/or a service; Linux matches package names and a systemd unit; macOS matches pkgutil package IDs and a launchd label. Version comes from the installed program (Windows) or the package manager (Linux/macOS), falling back to the matched service binary's file version on Windows. Disabled products (Enabled=false, per-product or feature-wide) are skipped entirely, not reported as not-installed. Add products by name; InventoryVersionBaselines keys by the same product Name."
+  },
+  "LinuxAppUpdates": {
+    "Enabled": false,
+    "DryRun": true,
+    "Exclusions": [],
+    "Notes": "Off by default. When enabled, the Linux Standard agent (which already runs as root) applies apt/dnf/yum/zypper updates during check-in and reports per-package before/after versions, the same way EndpointOps.ps1 does for WinGet on Windows. DryRun=true (the default even when Enabled) only snapshots pending updates and reports the count -- it does not install anything. Respects the Deployment.FleetRolloutPaused kill switch. Exclusions is a plain package-name list, not a CSV -- Standard endpoints have no share-distributed Exclusions.csv equivalent."
+  },
+  "MacOSAppUpdates": {
+    "Enabled": false,
+    "DryRun": true,
+    "Exclusions": [],
+    "Notes": "Off by default. Homebrew only -- does not touch Apple System updates/softwareupdate, which is a separate future scope. Homebrew refuses to run as root, so the agent (which runs as a root LaunchDaemon) determines the non-root owner of the Homebrew installation and runs brew commands as that user. If no Homebrew installation is found, or no non-root owner can be determined, the agent reports why and does nothing -- this is not an error, most managed macOS fleets do not have Homebrew installed. DryRun=true (the default even when Enabled) only snapshots pending updates and reports the count."
+  },
+  "TrayCompanion": {
+    "Enabled": false,
+    "ShowStatus": true,
+    "AllowManualUpdate": false,
+    "AllowStandardUsersToRequestUpdate": true,
+    "RequireConfirmation": true,
+    "RespectDeferralState": false,
+    "MinimumMinutesBetweenManualRuns": 60,
+    "ShowRebootWarning": true,
+    "AllowOpenDashboard": true,
+    "DashboardUrl": "",
+    "AllowOpenLogs": true,
+    "ContactServiceDeskEnabled": true,
+    "TrayTaskName": "EndpointOpsTray",
+    "TrayTaskPath": "\\EndpointOps\\",
+    "RefreshSeconds": 60,
+    "Notes": "Preview Windows user-session tray companion. Standard agents install it when enabled; it runs unelevated, logs locally, and uses a Startup shortcut/task fallback for next logon.",
+    "UseExecutionPolicyBypass": false,
+    "InstallStartupShortcut": true,
+    "LaunchForCurrentUser": true,
+    "ShowBalloonOnStart": true,
+    "AllowUserPrompt": true
+  },
+  "LogForwarding": {
+    "Enabled": false,
+    "Wazuh": {
+      "Enabled": false,
+      "EndpointUrl": "",
+      "ApiTokenFile": "/etc/endpointops/secrets/wazuh-api-token",
+      "VerifyTls": true,
+      "TimeoutSeconds": 10,
+      "BatchSize": 50,
+      "EventTypes": [
+        "Audit",
+        "Security",
+        "System",
+        "Standard",
+        "Config",
+        "ToolkitUpdate"
+      ],
+      "SpoolFile": "/var/lib/endpointops-app/log-forwarding/wazuh-spool.jsonl",
+      "SpoolMaxEvents": 10000,
+      "SpoolMaxBytes": 10485760,
+      "SpoolMaxAgeDays": 14,
+      "IncludeWebAppLog": false,
+      "IncludeAuditLog": true,
+      "Notes": "Optional JSON event forwarding to a Wazuh-compatible API endpoint. The API URL is configurable because Wazuh deployments and integrations vary. Failed sends are spooled locally and trimmed by SpoolMaxEvents, SpoolMaxBytes, and SpoolMaxAgeDays."
+    }
+  },
+  "UpdateProxyCache": {
+    "Enabled": false,
+    "Mode": "Direct",
+    "DirectInternetFallback": true,
+    "RequireProxyWhenEnabled": false,
+    "ProxySelectionMode": "Static",
+    "PreferredProxyUrl": "",
+    "ProxyServers": [],
+    "LoadBalancer": {
+      "Enabled": false,
+      "Url": "",
+      "PreferSameSite": true,
+      "AllowCrossSiteFallback": true,
+      "HealthCheckPath": "/health",
+      "ProxyStatusPath": "/api/proxy/status",
+      "SelectionPath": "/api/proxy/select",
+      "SelectionStrategy": "SiteThenLoadThenLatency",
+      "MaxProxyLoadPercent": 85,
+      "FailoverAfterSeconds": 15,
+      "RerouteWhenNearestProxyOverloaded": true
+    },
+    "Cache": {
+      "Enabled": true,
+      "MaxSizeGB": 100,
+      "RetentionDays": 30,
+      "CacheWinGetDownloadsWherePossible": true,
+      "CacheLinuxPackagesWherePossible": true,
+      "CacheAgentPackages": true,
+      "CacheMetadata": true
+    },
+    "Security": {
+      "ValidateTlsCertificates": true,
+      "AllowInsecureProxyTls": false,
+      "PinnedCertificateThumbprints": [],
+      "RequireSignedProxyMetadata": true,
+      "AuthToken": "",
+      "TrustedProxyMetadataSigningCertificates": [],
+      "TrustedProxyMetadataSigningKeyIds": []
+    },
+    "Telemetry": {
+      "ReportProxyUsed": true,
+      "ReportFallbackUsed": true,
+      "ReportCacheHitMiss": true
+    },
+    "Notes": "Optional. Disabled by default. Does not perform TLS interception or weaken vendor package/signature validation. HTTPS vendor flows may still require direct internet access or CONNECT forwarding without inspection."
+  }
+}
+

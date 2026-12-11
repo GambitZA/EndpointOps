@@ -1,0 +1,4 @@
+Name,Enabled,DetectionType,DetectionValue,InstallerType,InstallerPackage,InstallerPath,Arguments,ExpectedExitCodes,RecheckAfterInstall,Reason
+Example required package,false,Package,curl,PackageManager,curl,,,"0",true,Example package requirement
+Example required service,false,ServiceActive,sshd,PackageManager,openssh-server,,,"0",true,Example service check
+Example required file,false,FilePath,/etc/yourorg/agent.conf,ShellScript,,install-agent.sh,"--silent","0",true,Example file-backed agent check

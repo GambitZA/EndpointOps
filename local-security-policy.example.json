@@ -1,0 +1,11 @@
+{
+  "_comment": "Deploy as %ProgramData%\\EndpointOps\\local-security-policy.json on each endpoint, protected by NTFS ACLs so only local Administrators/SYSTEM can write it. This file is intentionally never read from the network config share: it decides whether the share's contents must be signed, so it must not be modifiable by whoever can write the share. Omitting this file is safe -- the three RequireSigned* settings default to true (fail-closed) if the file is absent. RequireInstalledArtifactSignature defaults to false so an upgrade does not take a fleet dark: leave it false until TrustedAuthenticodeThumbprints holds EndpointOps's own signing certificate thumbprint and one run has logged 'Installed-artifact integrity verified'. An empty TrustedAuthenticodeThumbprints means no pin (any certificate Windows trusts passes); a pin that cannot be parsed refuses rather than being ignored. TrustedUpdateSigningKeyIds (for example endpointops-agent-signing-v1) plus a public certificate, inline in TrustedUpdateSigningCertificates or by path in TrustedUpdateSigningCertificateFiles, are required before EnterpriseAgentUpdate in the config can apply a script from a share; with either missing every update is refused and logged. They are never read from the share. Put them here with Install-EndpointOpsTrustPins.ps1 (-Action Bundle, then -Action Apply on each endpoint, then -Action Verify) rather than by hand: it is idempotent, adds a second key beside the first for rotation, and leaves the file and its folder writable by Administrators and SYSTEM only.",
+  "RequireSignedConfig": true,
+  "RequireSignedRequiredFilesManifest": true,
+  "RequireSignedComplianceCsv": true,
+  "RequireInstalledArtifactSignature": false,
+  "TrustedAuthenticodeThumbprints": [],
+  "TrustedUpdateSigningKeyIds": [],
+  "TrustedUpdateSigningCertificates": [],
+  "TrustedUpdateSigningCertificateFiles": []
+}

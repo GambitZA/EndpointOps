@@ -1,0 +1,48 @@
+{
+  "SchemaVersion": "26.12.11",
+  "Windows": {
+    "Required": [
+      "PowerShell 5.1 or later",
+      "TLS 1.2 capable .NET runtime",
+      "Task Scheduler service"
+    ],
+    "Optional": [
+      "Windows Package Manager / winget for application updates (self-healed automatically when WinGetPrereq/WinGetCache is enabled; still optional otherwise)"
+    ],
+    "Version": "26.12.11"
+  },
+  "Linux": {
+    "Required": [
+      "python3",
+      "curl",
+      "ca-certificates",
+      "openssl",
+      "systemd"
+    ],
+    "Optional": [
+      "apt/dnf/yum/zypper package manager integration",
+      "zenity/kdialog/tkinter for graphical user prompt display",
+      "python3-gi, gir1.2-appindicator3-0.1 (or ayatana-appindicator3) for the tray companion"
+    ],
+    "Version": "26.12.11"
+  },
+  "Notes": "EndpointOps Standard Agent package version 26.10.10. As of this build the server, Core/Dashboard, and all Standard agents (Windows, Linux, macOS) share one version number so build drift between components is no longer possible.",
+  "AgentPackageVersion": "26.12.11",
+  "ConfiguratorPackageVersionBundledWith": "26.12.11",
+  "macOS": {
+    "Version": "26.12.11",
+    "Agent": "Standard/macos/endpointops-standard-agent.py",
+    "Installer": "Standard/macos/install-endpointops-standard-agent.sh",
+    "Dependencies": [
+      "python3",
+      "launchd",
+      "osascript or tkinter for graphical user prompt display"
+    ],
+    "OptionalDependencies": [
+      "rumps and pyobjc (pip) for the native menu-bar tray companion"
+    ],
+    "InstallRoot": "/Library/Application Support/EndpointOpsStandard",
+    "LaunchDaemon": "com.endpointops.standard.agent"
+  },
+  "PackageVersion": "26.12.11"
+}

@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Local configuration and secrets never belong in the repository.
+EndpointOps.config.json
+*.key
+*.pem
+!Server/agent-update-signing.cert.pem

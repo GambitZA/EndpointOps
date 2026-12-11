@@ -1,0 +1,27 @@
+[Unit]
+Description=EndpointOps privileged-queue request signer
+After=network.target
+Before=endpointops-webapp.service
+
+[Service]
+Type=simple
+User=endpointops-signer
+Group=endpointops-signer
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/endpointops-queue-signer.py
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=endpointops-privileged
+RuntimeDirectoryMode=0750
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/endpointops-privileged
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run EndpointOps third-party app discovery daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=50m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

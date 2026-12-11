@@ -1,0 +1,162 @@
+{
+  "Version": "8.26.06.0.1",
+  "Enabled": true,
+  "StateDir": "/var/lib/endpointops",
+  "LogDir": "/var/lib/endpointops/logs",
+  "CentralLogDir": "",
+  "WriteSummaryJson": true,
+  "LockFile": "/var/lib/endpointops/run.lock",
+  "PackageUpdates": {
+    "Enabled": true,
+    "Mode": "CheckOnly",
+    "RefreshMetadata": true,
+    "CommandTimeoutSeconds": 3600,
+    "TargetPackages": [],
+    "ExcludedPackages": [],
+    "AllowKernelUpdates": false,
+    "KernelPackages": [
+      "linux-image-generic",
+      "linux-generic",
+      "linux-headers-generic",
+      "linux-modules",
+      "linux-modules-extra",
+      "linux-azure",
+      "linux-aws",
+      "linux-gcp",
+      "linux-oem",
+      "kernel",
+      "kernel-core",
+      "kernel-modules",
+      "kernel-modules-extra",
+      "kernel-devel",
+      "kernel-headers",
+      "kernel-default",
+      "kernel-default-base",
+      "kernel-default-devel",
+      "kernel-firmware"
+    ],
+    "AllowOSReleaseUpgrade": false,
+    "OSReleaseUpgradeCommand": [],
+    "AutoReboot": false,
+    "RebootCommand": [
+      "/sbin/shutdown",
+      "-r",
+      "+1",
+      "Endpoint updates require reboot"
+    ],
+    "ExtraArgs": []
+  },
+  "Compliance": {
+    "Enabled": true,
+    "CheckSecureBoot": true,
+    "SecureBootRequired": false,
+    "CheckDiskEncryption": true,
+    "DiskEncryptionRequired": false,
+    "RequiredSoftwareFile": "LinuxRequiredSoftware.csv",
+    "RequiredSoftware": [],
+    "InstallRoot": "/opt/endpointops/support",
+    "InstallMissingSoftware": false,
+    "FailRunOnComplianceInstallFailure": false,
+    "RecheckAfterRemediation": true
+  },
+  "IntegrityCheck": {
+    "Enabled": true,
+    "RequireInstalledArtifactSignature": false,
+    "TrustedUpdateSigningKeyIds": [],
+    "TrustedUpdateSigningCertificates": [],
+    "TrustedUpdateSigningCertificateFiles": []
+  },
+  "AgentUpdate": {
+    "Enabled": false,
+    "SourceDir": "",
+    "MaxManifestAgeDays": 0
+  },
+  "HardwareInventory": {
+    "Enabled": false,
+    "IncludeIdentifiers": true,
+    "IncludeMemoryModules": true,
+    "IncludeDisks": true,
+    "CollectEveryNRuns": 24,
+    "MaxItems": 64
+  },
+  "EppInventory": {
+    "Enabled": true
+  },
+  "SoftwareInventory": {
+    "Enabled": false,
+    "MaxItems": 2000,
+    "IncludePublisher": true
+  },
+  "ServiceChecks": {
+    "Enabled": false,
+    "FailWhenMissing": true,
+    "FailWhenNotRunning": true,
+    "Checks": []
+  },
+  "ComplianceProducts": {
+    "Enabled": false,
+    "Products": []
+  },
+  "UpdateProxyCache": {
+    "Enabled": false,
+    "Mode": "Direct",
+    "DirectInternetFallback": true,
+    "RequireProxyWhenEnabled": false,
+    "ProxySelectionMode": "Static",
+    "PreferredProxyUrl": "",
+    "ProxyServers": [
+      {
+        "Name": "SiteA-Proxy01",
+        "Url": "https://proxy01.sitea.example.com:8443",
+        "Site": "SiteA",
+        "Priority": 10,
+        "Enabled": false,
+        "Role": "ProxyCache",
+        "HealthCheckUrl": "https://proxy01.sitea.example.com:8443/health",
+        "MaxLoadPercent": 85,
+        "LastKnownHealthStatus": "Unknown",
+        "LastHealthCheckTime": "",
+        "Reachable": false,
+        "LoadPercent": 0,
+        "CacheHitMiss": "NotReported"
+      }
+    ],
+    "LoadBalancer": {
+      "Enabled": false,
+      "Url": "",
+      "PreferSameSite": true,
+      "AllowCrossSiteFallback": true,
+      "HealthCheckPath": "/health",
+      "ProxyStatusPath": "/api/proxy/status",
+      "SelectionPath": "/api/proxy/select",
+      "SelectionStrategy": "SiteThenLoadThenLatency",
+      "MaxProxyLoadPercent": 85,
+      "FailoverAfterSeconds": 15,
+      "RerouteWhenNearestProxyOverloaded": true
+    },
+    "Cache": {
+      "Enabled": true,
+      "MaxSizeGB": 100,
+      "RetentionDays": 30,
+      "CacheWinGetDownloadsWherePossible": true,
+      "CacheLinuxPackagesWherePossible": true,
+      "CacheAgentPackages": true,
+      "CacheMetadata": true
+    },
+    "Security": {
+      "ValidateTlsCertificates": true,
+      "AllowInsecureProxyTls": false,
+      "PinnedCertificateThumbprints": [],
+      "RequireSignedProxyMetadata": true,
+      "AuthToken": "",
+      "TrustedProxyMetadataSigningCertificates": [],
+      "TrustedProxyMetadataSigningKeyIds": []
+    },
+    "Telemetry": {
+      "ReportProxyUsed": true,
+      "ReportFallbackUsed": true,
+      "ReportCacheHitMiss": true
+    },
+    "Notes": "Optional. Disabled by default. Does not perform TLS interception or weaken vendor package/signature validation. HTTPS vendor flows may still require direct internet access or CONNECT forwarding without inspection."
+  }
+}

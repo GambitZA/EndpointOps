@@ -1,0 +1,22 @@
+[Unit]
+Description=EndpointOps Proxy Cache Control Plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env python3 /opt/endpointops-proxy-cache/endpointops-proxy-cache-server.py --config /etc/endpointops-proxy-cache/config.json
+Restart=on-failure
+RestartSec=5
+User=endpointops-cache
+Group=endpointops-cache
+NoNewPrivileges=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/etc/endpointops-proxy-cache /var/cache/endpointops-proxy-cache /var/log/endpointops-proxy-cache
+
+[Install]
+WantedBy=multi-user.target

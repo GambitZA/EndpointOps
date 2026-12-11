@@ -1,0 +1,17 @@
+[Unit]
+Description=Periodically refresh the WinGet package catalogue used by Core's package search
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+
+[Timer]
+# Daily rather than the sibling wingetcache job's weekly: this catalogue backs
+# an interactive search box and a pre-signature validation check, so a package
+# published upstream should become findable within a day rather than a week.
+# The randomised delay keeps a fleet of Core servers from hitting the CDN in
+# lockstep.
+OnCalendar=daily
+RandomizedDelaySec=4h
+Persistent=true
+Unit=endpointops-packagecatalog-refresh.service
+
+[Install]
+WantedBy=timers.target

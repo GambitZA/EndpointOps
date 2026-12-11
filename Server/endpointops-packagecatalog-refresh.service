@@ -1,0 +1,20 @@
+[Unit]
+Description=Ingest the WinGet community package index into the local package catalogue
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=endpointops
+Group=endpointops
+ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/endpointops-packagecatalog-refresh.py --config /etc/endpointops/EndpointOps.config.json --log /var/log/endpointops-app/packagecatalog-refresh.log
+WorkingDirectory=/opt/endpointops-app
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+# Narrower than the sibling wingetcache-refresh unit: this job writes only to
+# the datastore and its own log, and never to /etc/endpointops -- it does not
+# stage artifacts and does not advance a version in the config file.
+ReadWritePaths=/var/lib/endpointops-app /var/log/endpointops-app

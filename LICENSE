@@ -1,0 +1,119 @@
+EndpointOps Source-Available Licence
+
+Copyright (c) 2026 danano (Pty) Ltd. All rights reserved.
+
+This licence applies to every file in this repository, except the third-party
+components listed in section 9.
+
+1. Definitions
+
+   "Licensor" means danano (Pty) Ltd.
+   "Software" means the EndpointOps platform in this repository: the Core,
+   the Standard and Enterprise agents, the Conform capability broker in binary
+   form, the installers, scripts, configuration templates and documentation.
+   "You" means the person or organisation that downloads or uses the Software.
+   "Your Organisation" means You and the companies You control or that control
+   You, and no one else.
+   "Licensing Authority" means the service operated by the Licensor that issues
+   signed entitlements and execution tickets for Conform.
+   "Conform" means the capability enforcement features of the Software that
+   depend on an entitlement from the Licensing Authority.
+
+2. Grant
+
+   Subject to this licence, the Licensor grants You a non-exclusive,
+   non-transferable, non-sublicensable, revocable licence to:
+
+   a. download, read and study the Software;
+   b. install and run the Software on systems owned or controlled by Your
+      Organisation, and manage endpoints owned or controlled by Your
+      Organisation with it, without charge, subject to section 4;
+   c. copy the Software as needed to deploy it to those systems and to keep
+      backups; and
+   d. modify the Software, for Your Organisation's internal use only, subject
+      to section 3(e).
+
+3. Restrictions
+
+   You may not:
+
+   a. copy, publish, distribute, sell, rent, lease or sublicense the Software
+      or any modified version of it;
+   b. offer the Software, or a service built on it, to anyone outside Your
+      Organisation, including managing the endpoints of other organisations
+      as a service, unless the Licensor has agreed to it in writing;
+   c. remove or alter any copyright, licence or attribution notice;
+   d. reverse engineer the compiled binaries, except to the extent applicable
+      law allows despite this restriction;
+   e. remove, disable, weaken or work around licence verification, signature
+      verification, entitlement checks, seat limits, execution-ticket
+      verification or any other control by which the Software verifies who
+      is allowed to use a capability; or
+   f. use the Licensor's names, logos or marks to suggest that the Licensor
+      endorses You or Your product, other than to state truthfully that You
+      use the Software.
+
+4. Conform
+
+   Conform is free for up to 5 managed endpoints under one licence, as
+   described in the Software's documentation. Using Conform on more endpoints
+   than that, or using any capability beyond what Your licence grants, requires
+   a licence obtained from the Licensor. Entitlements are issued, limited and
+   may be suspended or revoked by the Licensing Authority according to the
+   licence You hold. The Software enforces those limits; section 3(e) applies
+   to them.
+
+5. Updates
+
+   The Software may check for signed updates and entitlements. Updates are
+   covered by this licence unless they are delivered with their own terms.
+
+6. Ownership
+
+   The Licensor keeps all rights in the Software that this licence does not
+   expressly grant. No right is granted by implication or estoppel.
+
+7. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+   PURPOSE AND NON-INFRINGEMENT. The Software changes the configuration of
+   computers. You are responsible for testing it before using it on systems
+   that matter.
+
+8. Limitation of liability
+
+   To the maximum extent permitted by law, the Licensor is not liable for any
+   indirect, incidental, special, consequential or punitive damages, or for
+   lost profits, lost data or business interruption, arising out of the
+   Software or this licence, even if advised of the possibility. To the
+   maximum extent permitted by law, the Licensor's total liability under this
+   licence is limited to the amount You paid the Licensor for the Software in
+   the twelve months before the claim, or zero if You paid nothing. Nothing in
+   this licence limits liability that cannot be limited by law.
+
+9. Third-party components
+
+   Some files are third-party works under their own licences, which apply to
+   them instead of this one. They include the Inter typeface in
+   Assets/fonts, licensed under the SIL Open Font Licence 1.1 (see
+   Assets/fonts/OFL.txt), and the open-source libraries that the installers
+   download, each under its own licence.
+
+10. Termination
+
+   This licence ends automatically if You breach it. On termination You must
+   stop using the Software and delete Your copies. Sections 6, 7, 8 and 11
+   survive termination.
+
+11. General
+
+   This licence is governed by the laws of South Africa, and the courts of
+   South Africa have exclusive jurisdiction, except that the Licensor may seek
+   injunctive relief in any court to protect its rights in the Software. If a
+   provision is unenforceable, the rest remains in effect. This licence is the
+   entire agreement about the Software between You and the Licensor, unless
+   You also hold a written agreement or a licence from the Licensor, which
+   then takes precedence where it conflicts. The Licensor may publish updated
+   terms for later versions of the Software; the terms in force when You
+   obtained a version apply to that version.

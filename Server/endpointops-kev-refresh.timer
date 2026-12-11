@@ -1,0 +1,17 @@
+[Unit]
+Description=Periodically refresh CISA's Known Exploited Vulnerabilities catalogue
+Documentation=file:/opt/endpointops-app/Server/README-Server.md
+
+[Timer]
+# Daily, matching CISA's own publication cadence. A KEV addition is the signal
+# that changes an operator's plan for tonight rather than this quarter, so a
+# weekly refresh would routinely be up to six days late on exactly the finding
+# that most needed to be early. The randomised delay keeps a fleet of Core
+# servers from hitting the feed in lockstep.
+OnCalendar=daily
+RandomizedDelaySec=4h
+Persistent=true
+Unit=endpointops-kev-refresh.service
+
+[Install]
+WantedBy=timers.target

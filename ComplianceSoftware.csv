@@ -1,0 +1,3 @@
+Name,Enabled,ValidationType,WinGetPackageId,DetectionType,DetectionValue,InstallerType,NetworkPath,InstallerRelativePath,ScriptPath,InstallerArguments,Arguments,ExpectedExitCodes,RecheckAfterInstall,Reason
+Example 7-Zip Baseline,false,WinGetId,7zip.7zip,RegistryDisplayNameContains,7-Zip,MSI,,7zip\7z2401-x64.msi,,/qn /norestart,,"0,3010",true,Example disabled rule using WinGet ID detection and MSI remediation
+Example Security Agent,false,FilePath,,FilePath,C:\Program Files\Contoso\SecurityAgent\agent.exe,PowerShellScript,,,Install-SecurityAgent.ps1,,"-EnforcePolicy -Silent","0,3010",true,Example disabled rule using a PowerShell remediation script

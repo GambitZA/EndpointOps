@@ -1,0 +1,49 @@
+# EndpointOps hardened Squid data-plane baseline (example).
+# Implements PROXY-CACHE-HARDENING.md controls 1-4. Adjust the two acls marked
+# EDIT to your environment, then validate with:  squid -k parse
+# This is a DATA-PLANE cache; the EndpointOps control-plane role runs separately.
+
+# --- Control 2: source allowlist (managed endpoint subnets only) -------------
+# EDIT: replace with your real managed-endpoint subnets.
+acl endpoint_subnets src 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+
+# --- Control 4: deny internal / link-local / metadata destinations -----------
+acl to_internal   dst 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 fc00::/7
+# 169.254.169.254 (the IPv4 metadata address) falls inside 169.254.0.0/16.
+acl to_linklocal  dst 169.254.0.0/16 fe80::/10
+acl to_loopback   dst 127.0.0.0/8 ::1
+
+# --- Control 3: destination allowlist (vendor update domains you use) --------
+# EDIT: keep only the vendors you actually serve. Examples for WinGet/Microsoft
+# and Debian/Ubuntu package mirrors -- tailor to your fleet.
+acl vendor_updates dstdomain .delivery.mp.microsoft.com .do.dsp.mp.microsoft.com
+acl vendor_updates dstdomain .msftconnecttest.com .windowsupdate.com .update.microsoft.com
+acl vendor_updates dstdomain .deb.debian.org .security.debian.org .ubuntu.com .archive.ubuntu.com
+acl vendor_updates dstdomain .cdn.winget.microsoft.com .winget.azureedge.net
+
+# --- Control 1: CONNECT restricted to TLS + allowlist (no open relay) ---------
+acl SSL_ports port 443
+acl CONNECT method CONNECT
+
+# Deny CONNECT to anything but 443 (no open tunnel to arbitrary ports).
+http_access deny CONNECT !SSL_ports
+
+# Hard deny internal/link-local/loopback destinations before anything else.
+http_access deny to_internal
+http_access deny to_linklocal
+http_access deny to_loopback
+
+# Only managed endpoints, only to allowlisted vendor domains.
+http_access deny !endpoint_subnets
+http_access allow endpoint_subnets vendor_updates
+# Everything else is denied (no open forward proxy).
+http_access deny all
+
+# --- Bind to the LAN interface only (Control 2). EDIT the IP. ----------------
+http_port 192.168.1.10:3128
+
+# Transparent cache; do not rewrite or synthesise content (Control 5).
+# (No url_rewrite_program / no store_id_program that fabricates responses.)
+cache_dir aufs /var/cache/squid 20000 16 256
+maximum_object_size 4096 MB
+access_log /var/log/squid/access.log

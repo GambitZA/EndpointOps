@@ -1,0 +1,20 @@
+[Unit]
+Description=EndpointOps for Linux - hardened check-only unit
+Documentation=file:/opt/endpointops/README-Linux.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 /opt/endpointops/LinuxEndpointOps.py --config /etc/endpointops/linux-endpointops.json --check-only --no-refresh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/var/lib/endpointops /var/log/endpointops
+LockPersonality=true
+RestrictRealtime=true
+
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
