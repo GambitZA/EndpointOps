@@ -2,6 +2,20 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.13 - Updates work on a fresh install, and a simpler setup
+
+*12 December 2026*
+
+**Update to latest works out of the box.** The installer now sets the public EndpointOps repository as the update source and pins the EndpointOps release key, so **Update to latest (verified)** no longer stops with "Git-based toolkit updates are not configured". On a server that was installed earlier, run `sudo bash /opt/endpointops-app/Server/pin-toolkit-update-source.sh` once on the server console, then update.
+
+**Trust your signing key from the setup wizard.** The **Signing key** step now reads the key from the Conform Signer, shows its fingerprint, and asks you to confirm it matches. The request then waits for a person with root access on the server to approve it with `Create-RootApproval.py`, which shows the same fingerprint to compare. The step checks the result afterwards, and if a different key is already trusted it names both and asks before replacing it.
+
+**One setup, not two.** The first-run wizard before sign-in now asks only for the server address, the HTTPS certificate and the administrator account. Company name and logo, vulnerability scanning, installing the proxy and cache on this server, and your first agent package moved into the setup wizard that opens after you sign in. Each step is ticked to begin with and has a test button.
+
+**Conform Signer works behind a proxy.** You can now change the Core URL in the signer's own window, so it no longer depends on a file you have to create by hand. `https://example.com` and `https://example.com:443` are treated as the same address. When the signer refuses a page, it shows both addresses and what to change, and Core's Conform page says the same. Download the new signer and, if you had set a Core URL with a port that browsers do not use, change it once.
+
+**Tidier dialogs.** Action buttons in the settings dialogs sit in an even grid, help marks stay beside their labels, and long tables and rows wrap inside the dialog instead of being cut off.
+
 ## v26.12.12 - Core Status and a guided setup
 
 *12 December 2026*

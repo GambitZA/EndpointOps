@@ -64,6 +64,9 @@ then handed back to the broker. Requests expire 1 hour after they were queued.
         --request-file /var/lib/endpointops-app/dependency-requests/agent-fleet-job-<id>.json \
         --approved-by <your console username>
 
+A conform-policy-trust-pin request (from the Core setup wizard's "Signing key" step) is approved the same way. The
+fingerprint it prints must match the one the Conform Signer shows on the administrator's own computer.
+
 Usage (approve a trust bundle before it is submitted, under an ApprovalId the
 requester will then submit with):
     sudo python3 Create-RootApproval.py \
@@ -94,7 +97,11 @@ DEFAULT_ROOT_APPROVAL_DIR = Path("/etc/endpointops-privileged/approved-requests"
 # Same pattern verify_root_approval() enforces on ApprovalId; this script is standalone and does not import the privileged helper or the server module.
 APPROVAL_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 # The following mirror endpointops-privileged-helper.py by hand, for the same reason.
-CONTENT_BOUND_OPERATIONS = ("agent-update-trust-change", "agent-fleet-job")
+CONTENT_BOUND_OPERATIONS = ("agent-update-trust-change", "agent-fleet-job", "conform-policy-trust-pin")
+DEFAULT_CONFORM_POLICY_TRUST_FILE = Path("/etc/endpointops-privileged/conform-policy-trust.json")
+CONFORM_TRUST_KEY_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+CONFORM_TRUST_PEM_RE = re.compile(r"^-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=\n]+)\n-----END CERTIFICATE-----$")
+CONFORM_TRUST_FINGERPRINT_RE = re.compile(r"^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$")
 AWAITING_ROOT_APPROVAL_SUFFIX = ".awaiting-approval"
 MAX_REQUEST_AGE_SECONDS = 3600
 MAKER_CHECKER_MIN_ADMINS = 2
@@ -163,6 +170,88 @@ def validate_trust_bundle_shape(requested: Dict[str, Any]) -> None:
     max_age = requested.get("MaxManifestAgeDays", 0)
     if not isinstance(max_age, int) or isinstance(max_age, bool) or max_age < 0 or max_age > 36500:
         raise ValueError("MaxManifestAgeDays must be an integer between 0 and 36500.")
+
+
+def conform_certificate_fingerprint(pem: str) -> str:
+    """Copy of the broker's conform_certificate_fingerprint(): SHA-256 of the DER bytes, upper-case colon-separated hex."""
+    text = str(pem or "").strip().replace("\r\n", "\n")
+    match = CONFORM_TRUST_PEM_RE.match(text)
+    if not match:
+        raise ValueError("The signing certificate is not a single PEM certificate block.")
+    try:
+        der = base64.b64decode("".join(match.group(1).split()), validate=True)
+    except Exception:
+        raise ValueError("The signing certificate block is not valid base64.")
+    return ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest())
+
+
+def conform_trust_pin_content(requested: Dict[str, Any]) -> Dict[str, Any]:
+    """Copy of the broker's conform_trust_pin_content(): the exact content the approval is bound to, with the fingerprint
+    computed from the certificate rather than read from the request."""
+    key_id = requested.get("KeyId")
+    pem = requested.get("CertificatePem")
+    if not isinstance(key_id, str) or not CONFORM_TRUST_KEY_ID_RE.match(key_id):
+        raise ValueError("KeyId must be 1-128 characters of letters, digits and . _ : - only.")
+    if not isinstance(pem, str) or not pem.strip() or len(pem) > 16384 or "PRIVATE KEY" in pem:
+        raise ValueError("CertificatePem must be one public certificate of at most 16384 characters, never a private key.")
+    confirmed = requested.get("ConfirmedFingerprint")
+    if not isinstance(confirmed, str) or not CONFORM_TRUST_FINGERPRINT_RE.match(confirmed):
+        raise ValueError("ConfirmedFingerprint must be a SHA-256 fingerprint as upper-case colon-separated hex.")
+    if not isinstance(requested.get("ReplaceExisting", False), bool):
+        raise ValueError("ReplaceExisting must be true or false.")
+    replaces = requested.get("ReplacesFingerprints", [])
+    if not isinstance(replaces, list) or len(replaces) > 32 or any(not isinstance(x, str) or len(x) > 256 for x in replaces):
+        raise ValueError("ReplacesFingerprints must be a list of at most 32 strings.")
+    clean = pem.strip().replace("\r\n", "\n") + "\n"
+    return {
+        "KeyId": key_id,
+        "CertificatePem": clean,
+        "Fingerprint": conform_certificate_fingerprint(clean),
+        "ReplaceExisting": bool(requested.get("ReplaceExisting", False)),
+        "ReplacesFingerprints": sorted(str(x) for x in (replaces or [])),
+    }
+
+
+def currently_trusted_conform_fingerprints(trust_file: Path) -> List[str]:
+    """What the server trusts right now, shown next to the key being approved so a replacement is visible as one."""
+    if not os.path.lexists(trust_file):
+        return []
+    try:
+        existing, _ = read_json_no_follow(trust_file)
+    except Exception as exc:
+        return [f"could not be read ({exc})"]
+    if not isinstance(existing, dict):
+        return ["not a JSON object"]
+    out: List[str] = []
+    for entry in _coerce_str_list(existing.get("TrustedPolicySigningCertificates")):
+        try:
+            out.append(conform_certificate_fingerprint(entry))
+        except ValueError:
+            out.append("unreadable certificate")
+    out += [f"certificate file {entry}" for entry in _coerce_str_list(existing.get("TrustedPolicySigningCertificateFiles"))]
+    return sorted(set(out))
+
+
+def describe_conform_trust_pin(content: Dict[str, Any], current: List[str]) -> List[str]:
+    lines = [
+        "  This lets the server's Conform feature accept policies signed by the key below. Compare the fingerprint with the one",
+        "  shown in the Conform Signer on the administrator's own computer. If they differ, do not approve.",
+        f"  Key id:      {content['KeyId']}",
+        f"  Fingerprint: SHA-256 {content['Fingerprint']}",
+    ]
+    if content["ReplaceExisting"]:
+        lines.append("  REPLACES the key(s) trusted now. Policies signed with them stop being accepted:")
+        lines += [f"    - {fp}" for fp in current] or ["    - (nothing is trusted now)"]
+        if content["ReplacesFingerprints"] != current:
+            lines.append("  WARNING: the keys trusted now are not the keys this request says it replaces. The broker will refuse it.")
+    elif current and current != [content["Fingerprint"]]:
+        lines.append("  WARNING: a different key is trusted now and this request does not ask to replace it. The broker will refuse it:")
+        lines += [f"    - {fp}" for fp in current]
+    elif current:
+        lines.append("  This key is already the one trusted; approving it changes nothing.")
+    else:
+        lines.append("  No key is trusted now.")
+    return lines
 
 
 def validate_jobs_shape(jobs: Any) -> List[Dict[str, Any]]:
@@ -273,6 +362,7 @@ def main() -> int:
     ap.add_argument("--request-file", default="", help="The queued request to approve (the console's RequestFile, or its .awaiting-approval name). Its content is displayed and hashed here; its own Sha256 field is ignored.")
     ap.add_argument("--jobs-file", default="", help="A JSON Jobs array (or an object with a Jobs array) to approve for agent-fleet-job. Displayed and hashed the same way the broker does.")
     ap.add_argument("--trust-bundle-file", default="", help="A JSON object with the agent update trust fields to approve for agent-update-trust-change. Displayed and hashed the same way the broker does.")
+    ap.add_argument("--conform-trust-file", default=str(DEFAULT_CONFORM_POLICY_TRUST_FILE), help="The Conform policy trust file, read only to show what is trusted now beside a conform-policy-trust-pin request.")
     ap.add_argument("--sha256", default="", help="Bind to this Sha256 directly. Refused for agent-update-trust-change and agent-fleet-job, whose content must be displayed before it is approved.")
     ap.add_argument("--approved-by", default="", help="Your console username. Required for agent-update-trust-change and agent-fleet-job; on an install with 2 or more admins it must differ from the requester.")
     ap.add_argument("--yes", action="store_true", help="Skip the typed APPROVE confirmation (for automation that has already shown the content to a person).")
@@ -322,6 +412,8 @@ def main() -> int:
             admin_count = request.get("AdminCount")
             if operation == "agent-fleet-job":
                 content_kind, content = "jobs", validate_jobs_shape(request.get("Jobs"))
+            elif operation == "conform-policy-trust-pin":
+                content_kind, content = "conform", conform_trust_pin_content(request)
             else:
                 validate_trust_bundle_shape(request)
                 content_kind, content = "trust", agent_update_trust_bundle(request)
@@ -376,7 +468,11 @@ def main() -> int:
         print(f"You are approving {operation} under ApprovalId {approval_id}:")
         if requested_by:
             print(f"  Requested by: {requested_by}" + (f" at {requested_at}" if requested_at else "") + (f" (install reports {admin_count} admin(s))" if admin_count is not None else ""))
-        for line in (describe_trust_bundle(content) if content_kind == "trust" else describe_jobs(content)):
+        if content_kind == "conform":
+            described = describe_conform_trust_pin(content, currently_trusted_conform_fingerprints(Path(args.conform_trust_file)))
+        else:
+            described = describe_trust_bundle(content) if content_kind == "trust" else describe_jobs(content)
+        for line in described:
             print(line)
         print(f"  Content Sha256: {sha256}")
         if not args.yes:

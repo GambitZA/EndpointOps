@@ -34,6 +34,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import socket
 import socketserver
 import struct
@@ -42,7 +43,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "26.12.12"
+VERSION = "26.12.13"
 DEFAULT_SOCKET_PATH = Path("/run/endpointops-privileged/queue-signer.sock")
 DEFAULT_SECRET_FILE = Path("/etc/endpointops-privileged/request-signing.key")
 DEFAULT_ALLOWLIST_FILE = Path("/etc/endpointops-privileged/operation-allowlist.json")
@@ -82,6 +83,7 @@ DEFAULT_OPERATION_ALLOWLIST: Dict[str, Any] = {
         "acme-renew-now": {"Enabled": True},
         "restart-broker-service": {"Enabled": True},
         "agent-update-trust-change": {"Enabled": True},
+        "conform-policy-trust-pin": {"Enabled": True},
         "agent-fleet-job": {"Enabled": True},
     }
 }
@@ -221,6 +223,18 @@ def validate_request_policy(data: Dict[str, Any], allowlist: Dict[str, Any]) -> 
         max_age = data.get("MaxManifestAgeDays", 0)
         if not isinstance(max_age, int) or isinstance(max_age, bool) or max_age < 0 or max_age > 36500:
             raise PermissionError("MaxManifestAgeDays must be an integer between 0 and 36500.")
+    if operation == "conform-policy-trust-pin":
+        key_id = data.get("KeyId")
+        pem = data.get("CertificatePem")
+        if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", key_id):
+            raise PermissionError("conform-policy-trust-pin KeyId must be 1-128 characters of letters, digits and . _ : - only.")
+        if not isinstance(pem, str) or not pem.strip() or len(pem) > 16384 or "PRIVATE KEY" in pem:
+            raise PermissionError("conform-policy-trust-pin CertificatePem must be one public certificate of at most 16384 characters.")
+        if not isinstance(data.get("ReplaceExisting", False), bool):
+            raise PermissionError("conform-policy-trust-pin ReplaceExisting must be true or false.")
+        replaces = data.get("ReplacesFingerprints", [])
+        if not isinstance(replaces, list) or len(replaces) > 32 or any(not isinstance(x, str) or len(x) > 256 for x in replaces):
+            raise PermissionError("conform-policy-trust-pin ReplacesFingerprints must be a list of at most 32 strings.")
     if operation == "agent-fleet-job":
         jobs = data.get("Jobs") if isinstance(data.get("Jobs"), list) else None
         if not jobs or len(jobs) > 500:

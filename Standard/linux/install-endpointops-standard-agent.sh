@@ -221,7 +221,7 @@ data={
   'TelemetryIntervalMinutes':int(existing.get('TelemetryIntervalMinutes') or 1440),
   'AutoUpdate':auto.lower() in ('1','true','yes','y'),
   'SoftwareInventory': {'Enabled': False, 'MaxItems': 2000, 'IncludePublisher': True},
-  'AgentPackageVersion':'26.12.12','ServiceChecks':{'Enabled':False,'FailWhenMissing':True,'FailWhenNotRunning':True,'Checks':[]},
+  'AgentPackageVersion':'26.12.13','ServiceChecks':{'Enabled':False,'FailWhenMissing':True,'FailWhenNotRunning':True,'Checks':[]},
   'RequireSignedAgentUpdates':bool(cfg_value('RequireSignedAgentUpdates', True)),
   'TrustedUpdateSigningKeyIds':cfg_value('TrustedUpdateSigningKeyIds', []),
   'TrustedUpdateSigningCertificates':cfg_value('TrustedUpdateSigningCertificates', []),

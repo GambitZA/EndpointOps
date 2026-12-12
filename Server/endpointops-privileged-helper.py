@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VERSION = "26.12.12"
+VERSION = "26.12.13"
 DEPENDENCY_PACKAGES = ["python3", "python3-pip", "unzip", "rsync", "curl", "ca-certificates", "python3-cryptography", "git", "gnupg"]
 # sqlcipher3-binary ships as a self-contained PyPI wheel because no native package provides a consistent SQLCipher binding; it is reconciled here so it survives dependency-update runs.
 # `cvss` (vulnerability severity parsing) is a soft dependency: labels degrade to "Unknown" if it is missing.
@@ -63,6 +63,7 @@ DEFAULT_AGENT_UPDATE_TRUST_FILE = Path("/etc/endpointops-privileged/agent-update
 # Spool for fleet-wide agent jobs. The broker cannot write jobs.json directly (it is redirected into the encrypted datastore by the web app),
 # so an approved request is dropped here, owned by the web app account, for the web app to apply.
 DEFAULT_AGENT_FLEET_JOB_APPROVED_DIR = Path("/var/lib/endpointops-app/agent-fleet-job-approved")
+DEFAULT_CONFORM_POLICY_TRUST_FILE = Path("/etc/endpointops-privileged/conform-policy-trust.json")
 DEFAULT_APP_ROOT = Path("/opt/endpointops-app")
 # The hash-locked install set shipped with the toolkit, read from the app root because this script is installed to /usr/local/sbin while the toolkit lives under the app root.
 LOCKED_REQUIREMENTS_FILE = DEFAULT_APP_ROOT / "Server" / "requirements-locked.txt"
@@ -131,6 +132,8 @@ DEFAULT_OPERATION_ALLOWLIST: Dict[str, Any] = {
         "restart-broker-service": {"Enabled": True},
         # Agent-update trust bundle changes (see run_agent_update_trust_change()). No payload allowlist: the bundle content is an admin decision, so the gate is root approval.
         "agent-update-trust-change": {"Enabled": True},
+        # Pins the Conform policy-signing certificate (see run_conform_policy_trust_pin()). Gated by a content-bound root approval.
+        "conform-policy-trust-pin": {"Enabled": True},
         # Fleet-wide (target=all/group/tag) AgentUpdate jobs and AgentLifecycle UninstallAgent jobs (see run_agent_fleet_job()). Small explicit AgentIds lists bypass this gate.
         "agent-fleet-job": {"Enabled": True},
     }
@@ -313,6 +316,8 @@ def validate_request_policy(data: Dict[str, Any], allowlist: Dict[str, Any]) -> 
         max_age = data.get("MaxManifestAgeDays", 0)
         if not isinstance(max_age, int) or isinstance(max_age, bool) or max_age < 0 or max_age > 36500:
             raise PermissionError("MaxManifestAgeDays must be an integer between 0 and 36500.")
+    if operation == "conform-policy-trust-pin":
+        validate_conform_trust_pin_shape(data)
     if operation == "agent-fleet-job":
         jobs = data.get("Jobs") if isinstance(data.get("Jobs"), list) else None
         if not jobs or len(jobs) > 500:
@@ -462,6 +467,162 @@ def run_agent_update_trust_change(requested: Dict[str, Any], trust_file: Path) -
         "Succeeded": True,
         "TrustFile": str(trust_file),
         "FriendlyMessage": "Agent update trust settings updated.",
+    }
+
+CONFORM_TRUST_KEY_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+CONFORM_TRUST_PEM_RE = re.compile(r"^-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=\n]+)\n-----END CERTIFICATE-----$")
+CONFORM_TRUST_FINGERPRINT_RE = re.compile(r"^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$")
+
+
+def conform_certificate_fingerprint(pem: str) -> str:
+    """SHA-256 of the certificate's DER bytes as upper-case colon-separated hex, the form the signer app, the console and
+    Create-RootApproval.py all display. Pure string handling so the hash an approval binds to needs no parser."""
+    text = str(pem or "").strip().replace("\r\n", "\n")
+    match = CONFORM_TRUST_PEM_RE.match(text)
+    if not match:
+        raise PermissionError("The signing certificate is not a single PEM certificate block (-----BEGIN CERTIFICATE----- ... -----END CERTIFICATE-----).")
+    try:
+        der = base64.b64decode("".join(match.group(1).split()), validate=True)
+    except Exception:
+        raise PermissionError("The signing certificate block is not valid base64. Copy the whole block again from the Conform Signer.")
+    return ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest())
+
+
+def validate_conform_trust_pin_shape(data: Dict[str, Any]) -> None:
+    key_id = data.get("KeyId")
+    pem = data.get("CertificatePem")
+    if not isinstance(key_id, str) or not CONFORM_TRUST_KEY_ID_RE.match(key_id):
+        raise PermissionError("KeyId must be 1-128 characters of letters, digits and . _ : - only.")
+    if not isinstance(pem, str) or not pem.strip() or len(pem) > 16384 or "PRIVATE KEY" in pem:
+        raise PermissionError("CertificatePem must be one public certificate of at most 16384 characters, never a private key.")
+    confirmed = data.get("ConfirmedFingerprint")
+    if not isinstance(confirmed, str) or not CONFORM_TRUST_FINGERPRINT_RE.match(confirmed):
+        raise PermissionError("ConfirmedFingerprint must be the 32-byte SHA-256 fingerprint the administrator confirmed, as upper-case colon-separated hex.")
+    if not isinstance(data.get("ReplaceExisting", False), bool):
+        raise PermissionError("ReplaceExisting must be true or false.")
+    replaces = data.get("ReplacesFingerprints", [])
+    if not isinstance(replaces, list) or len(replaces) > 32 or any(not isinstance(x, str) or len(x) > 256 for x in replaces):
+        raise PermissionError("ReplacesFingerprints must be a list of at most 32 strings.")
+
+
+def conform_trust_pin_content(requested: Dict[str, Any]) -> Dict[str, Any]:
+    """The exact content a conform-policy-trust-pin approval is bound to. The fingerprint is computed here from the
+    certificate, never taken from the request, so the approver is shown, and approves, what the bytes really are."""
+    validate_conform_trust_pin_shape(requested)
+    pem = str(requested["CertificatePem"]).strip().replace("\r\n", "\n") + "\n"
+    return {
+        "KeyId": str(requested["KeyId"]),
+        "CertificatePem": pem,
+        "Fingerprint": conform_certificate_fingerprint(pem),
+        "ReplaceExisting": bool(requested.get("ReplaceExisting", False)),
+        "ReplacesFingerprints": sorted(str(x) for x in (requested.get("ReplacesFingerprints") or [])),
+    }
+
+
+def check_conform_trust_certificate(pem: str) -> None:
+    """Parses the certificate and refuses anything the broker on an endpoint could not use or should not trust."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    try:
+        cert = x509.load_pem_x509_certificate(pem.encode("ascii"))
+    except Exception:
+        raise PermissionError("The signing certificate could not be read. Copy the whole certificate again from the Conform Signer and request the trust again.")
+    public_key = cert.public_key()
+    if not isinstance(public_key, rsa.RSAPublicKey):
+        raise PermissionError("The signing certificate does not hold an RSA key. Conform policies are signed with RSA; create the key again in the Conform Signer.")
+    if public_key.key_size < 2048:
+        raise PermissionError(f"The signing key is only {public_key.key_size} bits. It must be at least 2048; create a new key in the Conform Signer.")
+    now = datetime.now(timezone.utc)
+    not_after = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=timezone.utc)
+    not_before = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before.replace(tzinfo=timezone.utc)
+    if now > not_after:
+        raise PermissionError(f"The signing certificate expired on {not_after.date().isoformat()}. Create a new key in the Conform Signer and trust that one.")
+    if now < not_before:
+        raise PermissionError(f"The signing certificate is not valid until {not_before.date().isoformat()}. Check this server's clock, then request the trust again.")
+
+
+def read_conform_policy_trust_for_pin(trust_file: Path) -> List[str]:
+    """The fingerprints of what is pinned now. An entry that cannot be read counts as a pin, never as nothing, so it
+    can only be replaced deliberately."""
+    if not os.path.lexists(trust_file):
+        return []
+    if trust_file.is_symlink() or not trust_file.is_file():
+        raise PermissionError(f"{trust_file} is not a regular file, so it was left alone. Inspect it on the server console, remove it if it is not wanted, and request the trust again.")
+    assert_root_owned_not_writable(trust_file, "Conform policy trust file")
+    try:
+        existing = json.loads(trust_file.read_text(encoding="utf-8"))
+    except Exception:
+        raise PermissionError(f"{trust_file} is not valid JSON, so it was left alone. Inspect it on the server console, move it aside if it is damaged, and request the trust again.")
+    if not isinstance(existing, dict):
+        raise PermissionError(f"{trust_file} is not a JSON object, so it was left alone. Inspect it on the server console, move it aside if it is damaged, and request the trust again.")
+    fingerprints: List[str] = []
+    for entry in _coerce_str_list(existing.get("TrustedPolicySigningCertificates")):
+        try:
+            fingerprints.append(conform_certificate_fingerprint(entry))
+        except PermissionError:
+            fingerprints.append("unreadable certificate")
+    for entry in _coerce_str_list(existing.get("TrustedPolicySigningCertificateFiles")):
+        fingerprints.append(f"certificate file {entry}")
+    if _coerce_str_list(existing.get("TrustedPolicySigningKeyIds")) and not fingerprints:
+        fingerprints.append("key id without a certificate")
+    return sorted(set(fingerprints))
+
+
+def run_conform_policy_trust_pin(requested: Dict[str, Any], trust_file: Path) -> Dict[str, Any]:
+    """Pins the Conform policy-signing certificate in the root-owned trust file. Only reached after the request signature
+    and a root approval bound to conform_trust_pin_content() have passed. The certificate is re-validated here, the
+    fingerprint the administrator confirmed must match it, and a different key already pinned is replaced only when the
+    request names exactly the keys it replaces."""
+    if os.geteuid() != 0:
+        raise PermissionError("This helper must run as root.")
+    content = conform_trust_pin_content(requested)
+    if content["Fingerprint"] != str(requested["ConfirmedFingerprint"]):
+        raise PermissionError(f"The fingerprint the administrator confirmed ({requested['ConfirmedFingerprint']}) is not the fingerprint of the certificate in the request ({content['Fingerprint']}), so nothing was pinned. Request the trust again from the setup wizard and compare the fingerprint with the Conform Signer.")
+    check_conform_trust_certificate(content["CertificatePem"])
+    existing_fingerprints = read_conform_policy_trust_for_pin(trust_file)
+    new_fingerprint = content["Fingerprint"]
+    if existing_fingerprints == [new_fingerprint]:
+        return {
+            "Version": VERSION,
+            "GeneratedAt": now_iso(),
+            "Operation": "conform-policy-trust-pin",
+            "Succeeded": True,
+            "Unchanged": True,
+            "TrustFile": str(trust_file),
+            "Fingerprint": new_fingerprint,
+            "FriendlyMessage": "This signing key was already trusted; nothing changed.",
+        }
+    if existing_fingerprints:
+        if not content["ReplaceExisting"]:
+            raise PermissionError(f"A different signing key is already trusted here ({', '.join(existing_fingerprints)}), and this request did not ask to replace it, so nothing was changed. If you are changing to a new key on purpose, request the trust again and choose to replace the old key.")
+        if content["ReplacesFingerprints"] != existing_fingerprints:
+            raise PermissionError(f"The keys trusted here changed after this request was made (now {', '.join(existing_fingerprints)}; the request replaces {', '.join(content['ReplacesFingerprints']) or 'nothing'}), so nothing was changed. Request the trust again to review the current keys.")
+    elif content["ReplaceExisting"] or content["ReplacesFingerprints"]:
+        raise PermissionError("This request replaces a trusted key, but none is trusted here now, so nothing was changed. Request the trust again to review what is trusted now.")
+    new_trust = {
+        "TrustedPolicySigningKeyIds": [content["KeyId"]],
+        "TrustedPolicySigningCertificates": [content["CertificatePem"]],
+    }
+    write_json_atomic(trust_file, new_trust, mode=0o644)
+    append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {
+        "Operation": "conform-policy-trust-pin",
+        "Event": "conform-policy-trust-pinned",
+        "RequestId": str(requested.get("RequestId") or ""),
+        "RequestedBy": str(requested.get("RequestedBy") or ""),
+        "KeyId": content["KeyId"],
+        "Fingerprint": new_fingerprint,
+        "ReplacedFingerprints": existing_fingerprints,
+        "TrustFile": str(trust_file),
+    })
+    return {
+        "Version": VERSION,
+        "GeneratedAt": now_iso(),
+        "Operation": "conform-policy-trust-pin",
+        "Succeeded": True,
+        "TrustFile": str(trust_file),
+        "Fingerprint": new_fingerprint,
+        "ReplacedFingerprints": existing_fingerprints,
+        "FriendlyMessage": "The Conform signing key is now trusted on this server.",
     }
 
 
@@ -834,7 +995,7 @@ def operation_skips_root_approval(operation: Any) -> bool:
 
 
 # Operations whose root approval is bound to the content it authorises (a trust bundle or job batch the web app chooses after it knows the ApprovalId).
-CONTENT_BOUND_APPROVAL_OPERATIONS = ("agent-update-trust-change", "agent-fleet-job")
+CONTENT_BOUND_APPROVAL_OPERATIONS = ("agent-update-trust-change", "agent-fleet-job", "conform-policy-trust-pin")
 # A content-bound request whose approval does not exist yet is parked under
 # this suffix instead of being rejected: its content hash is only knowable
 # once the request exists, so the approval is necessarily written after it.
@@ -865,6 +1026,8 @@ def request_content_sha256(data: Dict[str, Any]) -> str:
     operation = str(data.get("Operation") or "")
     if operation == "agent-update-trust-change":
         return approval_content_sha256(agent_update_trust_bundle(data))
+    if operation == "conform-policy-trust-pin":
+        return approval_content_sha256(conform_trust_pin_content(data))
     if operation == "agent-fleet-job":
         jobs = data.get("Jobs")
         if not isinstance(jobs, list) or not jobs:
@@ -1351,7 +1514,7 @@ def run_toolkit_git_update(update_command: str, timeout: int, install_paths: Opt
     remote_url = str(git_config.get("GitRemoteUrl") or "").strip()
     deploy_key = str(git_config.get("GitDeployKeyFile") or "").strip()
     if not remote_url:
-        raise RuntimeError(f"Git-based toolkit updates are not configured: {git_config_file} has no GitRemoteUrl.")
+        raise RuntimeError(f"Git-based toolkit updates are not configured: {git_config_file} has no GitRemoteUrl. To fix it, run on the server console: sudo bash /opt/endpointops-app/Server/pin-toolkit-update-source.sh")
     # The branch/tag is the one piece of the request the web admin chooses; the remote URL and deploy key come only from the root-only git_config_file.
     # The default "latest" resolves in the shell to the highest validly-signed release tag at or above the installed floor; an explicit ref allows a deliberate pin/rollback.
     ref = (requested_git_ref or str(git_config.get("GitRef") or "latest")).strip() or "latest"
@@ -1764,7 +1927,7 @@ def read_request(path: Path) -> Dict[str, Any]:
     if not re.match(r"^(?:v)?(?:\d{2}\.\d{2}\.\d+|(?:\d+\.)?\d{2}\.\d{2}\.[01]\.\d+)$", schema):
         raise ValueError(f"Unsupported request schema version: {schema or 'missing'}")
     op = str(data.get("Operation") or "dependencies-update")
-    if op not in {"dependencies-update", "os-kernel-update", "toolkit-update", "toolkit-git-update", "restore-backup", "acme-renew-now", "restart-broker-service", "agent-update-trust-change", "agent-fleet-job"}:
+    if op not in {"dependencies-update", "os-kernel-update", "toolkit-update", "toolkit-git-update", "restore-backup", "acme-renew-now", "restart-broker-service", "agent-update-trust-change", "conform-policy-trust-pin", "agent-fleet-job"}:
         raise ValueError(f"Unsupported request operation: {op}")
     if data.get("Source") != "EndpointOpsWeb":
         raise ValueError("Unsupported request source.")
@@ -1793,6 +1956,7 @@ def process_queue(
     git_config_file: Path = DEFAULT_TOOLKIT_GIT_CONFIG_FILE,
     agent_update_trust_file: Path = DEFAULT_AGENT_UPDATE_TRUST_FILE,
     agent_fleet_job_approved_dir: Path = DEFAULT_AGENT_FLEET_JOB_APPROVED_DIR,
+    conform_policy_trust_file: Path = DEFAULT_CONFORM_POLICY_TRUST_FILE,
 ) -> Dict[str, Any]:
     # No root-owned enable-file gate: web admins only queue requests; this helper is the execution boundary.
     queue_dir.mkdir(parents=True, exist_ok=True)
@@ -1911,6 +2075,8 @@ def process_queue(
                 action_report = run_restart_broker_service(clamp_timeout(req.get("TimeoutSeconds")))
             elif operation == "agent-update-trust-change":
                 action_report = run_agent_update_trust_change(req, agent_update_trust_file)
+            elif operation == "conform-policy-trust-pin":
+                action_report = run_conform_policy_trust_pin(req, conform_policy_trust_file)
             elif operation == "agent-fleet-job":
                 action_report = run_agent_fleet_job(req.get("Jobs") or [], agent_fleet_job_approved_dir, request_id, report_owner, report_group)
             else:
@@ -2156,6 +2322,7 @@ def main(argv: List[str]) -> int:
     q.add_argument("--git-config-file", default=str(DEFAULT_TOOLKIT_GIT_CONFIG_FILE))
     q.add_argument("--agent-update-trust-file", default=str(DEFAULT_AGENT_UPDATE_TRUST_FILE))
     q.add_argument("--agent-fleet-job-approved-dir", default=str(DEFAULT_AGENT_FLEET_JOB_APPROVED_DIR))
+    q.add_argument("--conform-policy-trust-file", default=str(DEFAULT_CONFORM_POLICY_TRUST_FILE))
 
     # Offline repair for a character-exploded trust file, usable when the guard refuses to start the web service.
     rp = sub.add_parser(
@@ -2211,6 +2378,7 @@ def main(argv: List[str]) -> int:
                 Path(args.git_config_file),
                 Path(args.agent_update_trust_file),
                 Path(args.agent_fleet_job_approved_dir),
+                conform_policy_trust_file=Path(args.conform_policy_trust_file),
             )
         else:
             raise RuntimeError("Unsupported command.")

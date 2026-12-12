@@ -56,7 +56,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.12"
+VERSION = "26.12.13"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -4576,6 +4576,166 @@ def queue_agent_update_trust_change(config: Dict[str, Any], paths: Dict[str, Pat
         "SignalResult": signal_result,
         "PendingApproval": True,
         "Message": "Agent update trust change queued. It will not take effect until a root approval bound to this exact trust bundle exists. " + root_approval_next_step(target_req, requested_by),
+    }
+
+
+CONFORM_TRUST_PIN_STEP_UP_ACTION = "conform-policy-trust-pin"
+CONFORM_TRUST_PEM_RE = re.compile(r"^-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=\n]+)\n-----END CERTIFICATE-----$")
+CONFORM_TRUST_KEY_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def conform_certificate_fingerprint(pem: str) -> str:
+    """SHA-256 of the certificate's DER bytes, upper-case colon-separated hex: the form the Conform Signer shows and the
+    form the root broker and Create-RootApproval.py print. Must stay byte-identical to the broker's copy, because the
+    root approval is bound to a hash that contains it."""
+    text = str(pem or "").strip().replace("\r\n", "\n")
+    match = CONFORM_TRUST_PEM_RE.match(text)
+    if not match:
+        raise ValueError("That is not a single PEM certificate block. Start the Conform Signer, use Check again, and try once more.")
+    try:
+        der = base64.b64decode("".join(match.group(1).split()), validate=True)
+    except Exception:
+        raise ValueError("The certificate block is damaged (it is not valid base64). Start the Conform Signer, use Check again, and try once more.")
+    return ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest())
+
+
+def conform_trust_pin_content(key_id: str, pem: str, replace_existing: bool, replaces: List[str]) -> Dict[str, Any]:
+    """What the root approval for a conform-policy-trust-pin request is bound to; mirrors the broker's function of the same name."""
+    clean = str(pem).strip().replace("\r\n", "\n") + "\n"
+    return {
+        "KeyId": key_id,
+        "CertificatePem": clean,
+        "Fingerprint": conform_certificate_fingerprint(clean),
+        "ReplaceExisting": bool(replace_existing),
+        "ReplacesFingerprints": sorted(str(x) for x in replaces),
+    }
+
+
+def pinned_conform_policy_fingerprints(config: Dict[str, Any]) -> List[str]:
+    """The fingerprints of the policy-signing keys this server trusts now, in the same form the broker compares against
+    before it replaces one. An entry that cannot be read still counts as a pin."""
+    trust = conform_policy_trust_settings(config)
+    out: List[str] = []
+    for entry in trust["trusted_certificates"]:
+        try:
+            out.append(conform_certificate_fingerprint(entry))
+        except ValueError:
+            out.append("unreadable certificate")
+    out += ["certificate file " + entry for entry in trust["trusted_certificate_files"]]
+    if trust["trusted_key_ids"] and not out:
+        out.append("key id without a certificate")
+    return sorted(set(out))
+
+
+def check_conform_signing_certificate(key_id: str, pem: str) -> Dict[str, Any]:
+    """Validates a Conform policy-signing certificate presented by the signer app, naming the cause and the next step for
+    every refusal. Returns what the administrator is shown before they confirm it."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    if not isinstance(key_id, str) or not CONFORM_TRUST_KEY_ID_RE.match(key_id):
+        raise ValueError("The signer's key name can use letters, digits and the characters . _ : - only, up to 128 characters. Change the Key ID in the Conform Signer's settings and try again.")
+    if not isinstance(pem, str) or not pem.strip() or len(pem) > 16384:
+        raise ValueError("The Conform Signer did not present a certificate. Update the Conform Signer, restart it, use Check again and try once more.")
+    if "PRIVATE KEY" in pem:
+        raise ValueError("That text contains a private key. Never send a private key to the server. Update the Conform Signer so it presents only the public certificate.")
+    fingerprint = conform_certificate_fingerprint(pem)
+    try:
+        cert = x509.load_pem_x509_certificate((pem.strip() + "\n").encode("ascii"))
+    except Exception:
+        raise ValueError("The certificate could not be read. Start the Conform Signer, use Check again, and try once more.")
+    public_key = cert.public_key()
+    if not isinstance(public_key, rsa.RSAPublicKey):
+        raise ValueError("The signing certificate does not hold an RSA key, and Conform policies are signed with RSA. Create a new key in the Conform Signer (Change settings, Generate a new key for me).")
+    if public_key.key_size < 2048:
+        raise ValueError("The signing key is only " + str(public_key.key_size) + " bits and must be at least 2048. Create a new key in the Conform Signer (Change settings, Generate a new key for me).")
+    now = datetime.now(timezone.utc)
+    not_after = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=timezone.utc)
+    not_before = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before.replace(tzinfo=timezone.utc)
+    if now > not_after:
+        raise ValueError("The signing certificate expired on " + not_after.date().isoformat() + ". Create a new key in the Conform Signer and trust that one.")
+    if now < not_before:
+        raise ValueError("The signing certificate is not valid until " + not_before.date().isoformat() + ". Check this server's clock and the clock on the computer running the Conform Signer, then try again.")
+    return {"KeyId": key_id, "Fingerprint": fingerprint, "KeySize": public_key.key_size, "ValidUntil": not_after.date().isoformat()}
+
+
+def inspect_conform_trust_pin(config: Dict[str, Any], body: Dict[str, Any]) -> Dict[str, Any]:
+    """Read-only. Validates what the Conform Signer presented and reports its fingerprint, what is trusted now, and whether
+    trusting it would replace a different key, so the administrator can compare the fingerprint with the signer before
+    anything is queued."""
+    key_id = str(body.get("KeyId") or "").strip()
+    pem = str(body.get("CertificatePem") or "")
+    info = check_conform_signing_certificate(key_id, pem)
+    signer_fingerprint = str(body.get("SignerFingerprint") or "").strip().upper()
+    if signer_fingerprint and signer_fingerprint != info["Fingerprint"]:
+        raise ValueError("The certificate the signer sent does not match the fingerprint the signer reported for it, so it was damaged in transit. Nothing was changed. Use Check again in the wizard and try once more.")
+    existing = pinned_conform_policy_fingerprints(config)
+    already = existing == [info["Fingerprint"]]
+    info.update({
+        "ok": True,
+        "Existing": existing,
+        "AlreadyTrusted": already,
+        "NeedsReplace": bool(existing) and not already,
+    })
+    return info
+
+
+def queue_conform_policy_trust_pin(config: Dict[str, Any], paths: Dict[str, Path], body: Dict[str, Any], requested_by: str = "") -> Dict[str, Any]:
+    """Queues a request for the root broker to pin the Conform policy-signing certificate. The administrator has compared the
+    certificate's fingerprint with the Conform Signer and ticked that it matches (Confirmed, ConfirmedFingerprint). The
+    broker re-validates the certificate, parks the request until a root operator approves content bound to this exact key
+    on the server console, and replaces a different key already trusted only when the request says so and names it. The web
+    app cannot create that approval, so a compromised web app still cannot add a key of its own."""
+    key_id = str(body.get("KeyId") or "").strip()
+    pem = str(body.get("CertificatePem") or "")
+    info = check_conform_signing_certificate(key_id, pem)
+    if body.get("Confirmed") is not True:
+        raise ValueError("Tick the box to confirm the fingerprint matches the one shown in the Conform Signer before asking the server to trust this key.")
+    if str(body.get("ConfirmedFingerprint") or "").strip().upper() != info["Fingerprint"]:
+        raise ValueError("The fingerprint you confirmed is not the fingerprint of this certificate. Nothing was queued. Reload the wizard step, compare the fingerprint with the Conform Signer again and confirm it.")
+    existing = pinned_conform_policy_fingerprints(config)
+    if existing == [info["Fingerprint"]]:
+        return {"ok": True, "Queued": False, "AlreadyTrusted": True, "Fingerprint": info["Fingerprint"], "Message": "This signing key is already trusted on this server. There is nothing to approve."}
+    replace_existing = body.get("ReplaceExisting") is True
+    if existing and not replace_existing:
+        raise ValueError("A different signing key is already trusted on this server (" + ", ".join(existing) + "). Its policies stop being accepted if you replace it. If you are changing keys on purpose, confirm the replacement and request the trust again; otherwise keep the key you have.")
+    if not existing and replace_existing:
+        raise ValueError("No signing key is trusted on this server now, so there is nothing to replace. Reload the wizard step and request the trust again.")
+    request_id = str(uuid.uuid4())
+    queue_dir = system_queue_dir(config, paths)
+    safe_mkdir(queue_dir, 0o730)
+    request = {
+        "SchemaVersion": VERSION,
+        "Source": "EndpointOpsWeb",
+        "Operation": "conform-policy-trust-pin",
+        "RequestId": request_id,
+        "RequestedAt": now_iso(),
+        "RequestedBy": str(requested_by or "unknown")[:128],
+        "KeyId": key_id,
+        "CertificatePem": pem.strip() + "\n",
+        "ConfirmedFingerprint": info["Fingerprint"],
+        "ReplaceExisting": replace_existing,
+        "ReplacesFingerprints": existing if replace_existing else [],
+    }
+    content = conform_trust_pin_content(key_id, request["CertificatePem"], replace_existing, request["ReplacesFingerprints"])
+    request["Sha256"] = approval_content_sha256(content)
+    request["AdminCount"] = privileged_approval_admin_count(config, paths)
+    request["ApprovalId"] = request_id
+    sign_privileged_queue_request(config, paths, request)
+    target_req = queue_dir / f"conform-policy-trust-pin-{request_id}.json"
+    write_json_atomic(target_req, request, mode=0o640)
+    signal_result = signal_system_broker(config, paths)
+    return {
+        "ok": True,
+        "Queued": True,
+        "RequestId": request_id,
+        "ApprovalId": request["ApprovalId"],
+        "Fingerprint": info["Fingerprint"],
+        "ReplacesFingerprints": request["ReplacesFingerprints"],
+        "RequestFile": str(target_req),
+        "ApproveCommand": f"sudo python3 /opt/endpointops-app/Server/Create-RootApproval.py --request-file {target_req} --approved-by <their console username>",
+        "SignalResult": signal_result,
+        "PendingApproval": True,
+        "Message": "Trust request queued. It takes effect only after a root operator on this server approves it. " + root_approval_next_step(target_req, requested_by),
     }
 
 
@@ -10155,7 +10315,8 @@ def collect_selfcheck_facts(config: Dict[str, Any], paths: Dict[str, Path]) -> D
     ]
     # The licence answer is the last poll's result; this check makes no outbound call.
     try:
-        lic: Dict[str, Any] = {"configured": bool(str(la.get("Url") or "").strip() and str(la.get("LicenseId") or "").strip())}
+        la = nested(nested(config, "Conform"), "LicensingAuthority")
+        lic: Dict[str, Any] = {"configured": bool(LICENSING_AUTHORITY_URL.strip() and str(la.get("LicenseId") or "").strip())}
         if lic["configured"]:
             doc = endpointops_datastore.read_json_document(paths, CONFORM_DEPLOYMENT_ENTITLEMENT_DOC, None)
             if isinstance(doc, dict):
@@ -16500,6 +16661,7 @@ def conform_readiness(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[st
         "ok": True,
         "ConformEnabled": enabled,
         "TrustedPolicyKeyCount": len(keys),
+        "TrustedPolicyKeyFingerprints": pinned_conform_policy_fingerprints(config),
         "TrustFile": str(DEFAULT_CONFORM_POLICY_TRUST_FILE),
         "ServerGate": server_gate,
         "Licensing": conform_deployment_status(paths),
@@ -19630,6 +19792,24 @@ def make_handler(mode: str, config_path: Path):
                     log(paths, f"Restore queued by {user.get('username')}: {report.get('RequestFile')}")
                     audit_event(cfg, paths, "Restore queued", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Queued", category="System", reference=str(report.get('RequestFile') or ''), details=report)
                     return self._json({"ok": True, "queued": True, "report": report}, 202)
+                if path == "/api/admin/conform/trust-pin/inspect":
+                    self._require_admin(user)
+                    body = self._read_json_body(max_bytes=64 * 1024)
+                    if not isinstance(body, dict):
+                        raise ValueError("Request payload must be a JSON object.")
+                    return self._json(inspect_conform_trust_pin(cfg, body))
+                if path == "/api/admin/conform/trust-pin/request":
+                    self._require_admin(user)
+                    if require_step_up_for_destructive(cfg):
+                        self._require_step_up(cfg, paths, user, CONFORM_TRUST_PIN_STEP_UP_ACTION)
+                    body = self._read_json_body(max_bytes=64 * 1024)
+                    if not isinstance(body, dict):
+                        raise ValueError("Request payload must be a JSON object.")
+                    report = queue_conform_policy_trust_pin(cfg, paths, body, requested_by=str(user.get('username') or ''))
+                    if report.get("Queued"):
+                        log(paths, f"Conform signing key trust requested by {user.get('username')}: {report.get('RequestFile')}")
+                    audit_event(cfg, paths, "Conform signing key trust requested", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Queued" if report.get("Queued") else "NoChange", category="Security", reference=str(report.get('RequestFile') or ''), details={"KeyId": str(body.get("KeyId") or ""), "Fingerprint": report.get("Fingerprint"), "ReplacesFingerprints": report.get("ReplacesFingerprints") or [], "FingerprintConfirmedByAdmin": True})
+                    return self._json(report, 202 if report.get("Queued") else 200)
                 if path == "/api/admin/agent-update-trust/request-change":
                     # SuperAdmin/admin only, and always root-approval-gated (see
                     # queue_agent_update_trust_change()'s docstring) -- this is

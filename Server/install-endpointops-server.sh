@@ -283,6 +283,10 @@ print("Pinned release signing key " + key_id + " (SHA-256 " + hashlib.sha256(der
 PYPINKEY
   chown root:root "$PRIVILEGED_CONFIG_DIR/agent-update-trust.json" 2>/dev/null || true
 fi
+if [[ "${PIN_TOOLKIT_UPDATE_SOURCE:-1}" != "0" && -f "$SOURCE_DIR/Server/pin-toolkit-update-source.sh" ]]; then
+  PRIVILEGED_CONFIG_DIR="$PRIVILEGED_CONFIG_DIR" RELEASE_KEY_FILE="$SOURCE_DIR/Server/release-signing-key.asc" bash "$SOURCE_DIR/Server/pin-toolkit-update-source.sh" \
+    || echo "Note: the update source was not set. Run: sudo bash $APP_ROOT/Server/pin-toolkit-update-source.sh" >&2
+fi
 APP_ROOT="$APP_ROOT" CONFIG_DIR="$CONFIG_DIR" DATA_DIR="$DATA_DIR" LOG_DIR="$LOG_DIR" python3 - <<'PYALLOWLIST'
 # Keep in sync with DEFAULT_OPERATION_ALLOWLIST in Server/endpointops-privileged-helper.py
 # and Server/endpointops-queue-signer.py. Once this file exists it takes priority over
@@ -324,6 +328,7 @@ allowlist = {
         "acme-renew-now": {"Enabled": True},
         "restart-broker-service": {"Enabled": True},
         "agent-update-trust-change": {"Enabled": True},
+        "conform-policy-trust-pin": {"Enabled": True},
         "agent-fleet-job": {"Enabled": True},
     }
 }

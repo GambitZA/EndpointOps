@@ -58,6 +58,14 @@ COLOUR = {"pass": "green", "warn": "amber", "unknown": "amber", "fail": "red", "
 EVENT_LINE = re.compile(r"^(\S+)\s+\[(WARN|WARNING|ERROR|CRITICAL)\]\s+(.*)$")
 EVENT_LIMIT = 15
 EVENT_TEXT_MAX = 300
+EVENT_HELP: List[Dict[str, Any]] = [
+    {"Match": re.compile(r"Cache node '[^']*' has no pinned TLS certificate"),
+     "Cause": "Core will not talk to a cache node until it has recorded that node's certificate, so every request to it is refused.",
+     "Next": "Open the proxy and cache setup, choose the node, and run Fetch & pin now.", "Page": "updateproxycache"},
+    {"Match": re.compile(r"Invalid or missing CSRF token"),
+     "Cause": "The page sent a request with a security token the server no longer accepts, usually because the sign-in session expired or the server restarted while the page stayed open.",
+     "Next": "Reload the page and sign in again. If it keeps happening after a reload, copy this line and report it.", "Page": ""},
+]
 RANK = {"fail": 0, "unknown": 1, "warn": 2, "pass": 3, "off": 4}
 HEADLINE = {
     "green": "Working",
@@ -122,6 +130,10 @@ def recent_events(lines: List[str], limit: int = EVENT_LIMIT) -> List[Dict[str, 
             ev["Message"] = text
         else:
             ev = {"Level": level, "Message": text, "First": stamp, "Last": stamp, "Count": 1}
+            for h in EVENT_HELP:
+                if h["Match"].search(text):
+                    ev.update(Cause=h["Cause"], Next=h["Next"], Page=h["Page"])
+                    break
         grouped[key] = ev
     return list(grouped.values())[::-1][:limit]
 

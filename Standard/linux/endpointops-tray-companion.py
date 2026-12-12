@@ -38,7 +38,7 @@ except (ValueError, ImportError):
     from gi.repository import AppIndicator3
 from gi.repository import GLib, Gtk
 
-VERSION = '26.12.12'
+VERSION = '26.12.13'
 STATUS_PATH = Path('/var/lib/endpointops-standard/tray-status.json')
 SERVICE_UNIT = 'endpointops-standard-agent.service'
 # Everything this companion writes lives in a directory only this user owns. Prefers XDG_RUNTIME_DIR (per-user, 0700), then ~/.cache.

@@ -1,11 +1,11 @@
 {
   "ArtifactType": "enterprise-agent",
   "Canonicalization": "json-sort-keys-no-whitespace-v1",
-  "CreatedAt": "2026-12-12T12:21:54+02:00",
+  "CreatedAt": "2026-12-12T15:16:18+02:00",
   "FileName": "LinuxEndpointOps.py",
   "KeyId": "endpointops-agent-signing-v1",
   "Platform": "linux",
-  "Sha256": "a2e7ec05c4ca65865d26df24103ae25baf0f6beadab7119d6cfc6cf011673942",
+  "Sha256": "f800429b13652f0f6283d5f8a1b3a266692a5f96b0b56e2410da6d2b1bb1545f",
   "SignatureAlgorithm": "rsa-pkcs1v15-sha256",
-  "Version": "26.12.12"
+  "Version": "26.12.13"
 }

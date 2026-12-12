@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": "26.12.12",
+  "SchemaVersion": "26.12.13",
   "Note": "The server, the Core and all three Standard agents (Windows, Linux, macOS) share one version number. See CHANGELOG.md for what changed in each release.",
   "FileNames": {
     "ConfiguratorHtml": "EndpointOpsCore.html",
@@ -70,37 +70,37 @@
     "LinuxProxyCacheService": "LinuxProxyCache/endpointops-proxy-cache.service",
     "LinuxProxyCacheReadme": "LinuxProxyCache/README-Update-Proxy-Cache.md"
   },
-  "Version": "26.12.12",
-  "ConfiguratorVersion": "26.12.12",
-  "ServerVersion": "26.12.12",
+  "Version": "26.12.13",
+  "ConfiguratorVersion": "26.12.13",
+  "ServerVersion": "26.12.13",
   "Versions": {
-    "Platform": "26.12.12",
-    "Configurator": "26.12.12",
-    "Server": "26.12.12",
-    "StandardAgentPackage": "26.12.12",
+    "Platform": "26.12.13",
+    "Configurator": "26.12.13",
+    "Server": "26.12.13",
+    "StandardAgentPackage": "26.12.13",
     "Agents": {
-      "Windows": "26.12.12",
-      "Linux": "26.12.12",
-      "MacOS": "26.12.12"
+      "Windows": "26.12.13",
+      "Linux": "26.12.13",
+      "MacOS": "26.12.13"
     }
   },
-  "AgentPackageVersion": "26.12.12",
+  "AgentPackageVersion": "26.12.13",
   "BundledAgents": {
     "WindowsStandardAgent": {
-      "Version": "26.12.12",
+      "Version": "26.12.13",
       "Path": "Standard/windows/EndpointOpsStandardAgent.ps1"
     },
     "LinuxStandardAgent": {
-      "Version": "26.12.12",
+      "Version": "26.12.13",
       "Path": "Standard/linux/endpointops-standard-agent.py"
     },
     "MacOSStandardAgent": {
-      "Version": "26.12.12",
+      "Version": "26.12.13",
       "Path": "Standard/macos/endpointops-standard-agent.py"
     }
   },
   "BundledStandardAgentVersion": "26.10.2",
-  "BundledStandardAgentPackage": "EndpointOpsStandardAgents_v26.12.12.zip",
+  "BundledStandardAgentPackage": "EndpointOpsStandardAgents_v26.12.13.zip",
   "Branding": {
     "ProductName": "EndpointOps",
     "Platform": "EndpointOps Platform",
@@ -111,7 +111,7 @@
     "Dashboard": "EndpointOps Dashboard",
     "TrayCompanion": "EndpointOps Tray Companion"
   },
-  "MaintenanceBuild": "26.12.12",
+  "MaintenanceBuild": "26.12.13",
   "VersioningPolicy": "As of 12.26.07.0.2, the server, Core/Dashboard, and all Standard agents (Windows, Linux, macOS) share one version number. They ship and bump together going forward specifically so an admin can tell whether an endpoint is current by comparing a single number, instead of tracking separate per-component version lines.",
   "ReleaseNotes": {
     "Summary": "v26.10.2: fixes the Linux Standard install path end-to-end, found by running a real install in a systemd sandbox rather than by reading the code. A successful self-update was reported to Core as a failure forever, because os.replace consumes the staging path and an unconditional unlink followed it (Linux and macOS). The installer exited 0 after a failed enrolment, a refused enrolment told the admin the endpoint was retired, and transport failures ended an install with a urllib traceback -- all three now exit 1 with the cause named. TrustedUpdateSigningCertificateFiles pushed server-local paths to endpoints, leaving every endpoint with nothing to verify with and failing closed on every self-update; those entries now resolve to PEM text in both endpoint-facing payloads. Both tray companions are signed for the first time: TrayCompanion.Enabled defaults true and the agents require a signed manifest, so every Linux and macOS endpoint had reported the companion unavailable on every check-in for the life of the feature, and the release gate now requires a manifest per artifact instead of only validating the ones that exist. Also: Conform policy timestamps are emitted in the one shape the broker parses, and the git-pull deploy's SSH host-key verification now has a writable known_hosts instead of silently accepting a new key on every run. See CHANGELOG.md for the full write-up.",

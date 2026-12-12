@@ -2254,7 +2254,12 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] #dvModal .dvModalBox.wide:has(> .shBody){width:min(780px,100%);}
 :root[data-skin="bridge"] .shTiers{align-self:flex-start; margin:0 0 4px;}
 :root[data-skin="bridge"] .shTiers em{font-style:normal; color:var(--faint); margin-left:4px; background:none !important;}
-:root[data-skin="bridge"] .shActs{display:flex; gap:8px; flex-wrap:wrap; padding:12px 0 2px;}
+:root[data-skin="bridge"] .shActs{display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:8px; padding:12px 0 2px;}
+:root[data-skin="bridge"] .shActs + .shActs{padding-top:0;}
+:root[data-skin="bridge"] .shActs > .btn2{width:100%; box-sizing:border-box; justify-content:center; text-align:center; white-space:normal; height:auto; min-height:var(--ctl);}
+:root[data-skin="bridge"] .shLedeRow{display:flex; gap:8px 14px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap;}
+:root[data-skin="bridge"] .shLedeRow .shLede{flex:1 1 260px; margin:2px 0 6px;}
+:root[data-skin="bridge"] .shLedeRow .btn2{flex:none;}
 :root[data-skin="bridge"] .shDanger,:root[data-skin="bridge"] .shDangerBtn{color:var(--bad) !important; border-color:color-mix(in srgb,var(--bad) 45%,transparent) !important;}
 :root[data-skin="bridge"] .shBody{overflow:auto; margin:8px -4px 0; padding:0 4px; min-height:60px; flex:1;}
 :root[data-skin="bridge"] .shConfirm{margin:6px 0 4px; font-size:13px; line-height:1.5;}
@@ -2308,6 +2313,13 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .khMsg.good{color:var(--good);}
 :root[data-skin="bridge"] .khMsg.bad{color:var(--bad);}
 @media (max-width:640px){:root[data-skin="bridge"] .khRows .row{grid-template-columns:1fr;}}
+:root[data-skin="bridge"] .shActs:has(> .btn2:only-child){display:flex;}
+:root[data-skin="bridge"] .shActs > .btn2:only-child{width:auto; max-width:100%; padding-left:16px; padding-right:16px;}
+:root[data-skin="bridge"] #dvModal .shBody .tbl td{white-space:normal; height:auto; padding-top:6px; padding-bottom:6px; overflow-wrap:anywhere;}
+:root[data-skin="bridge"] #dvModal .shBody .tbl td.sbActs{white-space:normal;}
+:root[data-skin="bridge"] #dvModal .shBody .tbl td.sbActs .btn2{margin:2px 6px 2px 0;}
+:root[data-skin="bridge"] #dvModal .shBody .tagRuleRow.enhanced{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; padding:8px 0;}
+:root[data-skin="bridge"] #dvModal .shBody .tagRuleRow.enhanced > button{grid-column:1 / -1; justify-self:start;}
 :root[data-skin="bridge"] .apvBar{display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2) var(--sp-3); margin:0 0 var(--sp-3); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:8px; background:var(--surface); font-size:var(--fs-2);}
 :root[data-skin="bridge"] .apvRoot{display:flex; flex-direction:column; gap:var(--sp-3); margin-top:var(--sp-3); min-width:0;}
 :root[data-skin="bridge"] .apvRoot *{min-width:0;}
@@ -3118,7 +3130,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .stLv-d .stAdv,:root[data-skin="bridge"] .stLv-d .stDeep,:root[data-skin="bridge"] .stLv-a .stDeep{display:none !important;}
 :root[data-skin="bridge"] .stLv-d .stLend [data-tier=advanced],:root[data-skin="bridge"] .stLv-d .stLend [data-tier=deep],:root[data-skin="bridge"] .stLv-a .stLend [data-tier=deep]{display:none !important;}
 :root[data-skin="bridge"] .shBody:has(.khL-default) .stAdv,:root[data-skin="bridge"] .shBody:has(.khL-default) .stDeep,:root[data-skin="bridge"] .shBody:has(.khL-advanced) .stDeep{display:none !important;}
-:root[data-skin="bridge"] .stDiag{margin:10px 0 4px; font-size:12px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
+:root[data-skin="bridge"] .stDiag{margin:10px 0 4px; font-size:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:8px;}
+:root[data-skin="bridge"] .stDg{display:flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-md,8px);}
+:root[data-skin="bridge"] .stDg b{flex:1; font-weight:500; font-size:12.5px;}
 @media(max-width:640px){:root[data-skin="bridge"] .shRowL{flex-wrap:wrap;}
 :root[data-skin="bridge"] .stLend label.fieldBlock{grid-template-columns:1fr;}}
 :root[data-skin="bridge"] .khRows .row .hint,:root[data-skin="bridge"] .khRows .row .stEffect{display:none !important;}
@@ -3172,6 +3186,14 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .swSums{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-lg,10px); overflow:hidden; margin:8px 0;}
 :root[data-skin="bridge"] .swSum{display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid var(--line); font-size:13px;}
 :root[data-skin="bridge"] .swSum:first-child{border-top:0;}
+:root[data-skin="bridge"] .swKey{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-lg,10px); margin:8px 0;}
+:root[data-skin="bridge"] .swKeyRow{display:flex; align-items:baseline; justify-content:space-between; gap:14px; padding:8px 14px; border-top:1px solid var(--line); font-size:13px;}
+:root[data-skin="bridge"] .swKeyRow:first-child{border-top:0;}
+:root[data-skin="bridge"] .swKeyRow span{color:var(--muted); flex:none;}
+:root[data-skin="bridge"] .swFp{font-family:var(--mono,ui-monospace,Consolas,monospace); font-size:12px; overflow-wrap:anywhere; text-align:right;}
+:root[data-skin="bridge"] .swCode{margin:6px 0; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r-md,8px); font-family:var(--mono,ui-monospace,Consolas,monospace); font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:all;}
+:root[data-skin="bridge"] .swMore{margin:10px 0 0; font-size:13px;}
+:root[data-skin="bridge"] .swMore summary{cursor:pointer; color:var(--muted);}
 :root[data-skin="bridge"] .sevc{display:inline-flex; align-items:center; gap:var(--sp-1); font-size:var(--fs-1); font-weight:600; white-space:nowrap;}
 :root[data-skin="bridge"] .sevc .sevi{font-size:var(--fs-1); line-height:1;}
 :root[data-skin="bridge"] .sevc-critical{color:var(--bad);}
@@ -3201,19 +3223,20 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .khBar{display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:0 0 6px;}
 :root[data-skin="bridge"] .khBar:empty{display:none;}
 :root[data-skin="bridge"] .khBar .shTiers{margin:0;}
-:root[data-skin="bridge"] .khMore{color:var(--faint); font-size:12px;}
-:root[data-skin="bridge"] .khBar .keysTog{margin-left:auto; height:auto; min-height:0; padding:2px 4px; border:0; background:none; color:var(--muted); font-size:12px; text-decoration:underline; text-underline-offset:3px;}
+:root[data-skin="bridge"] .khMore{color:var(--faint); font-size:12px; flex:1 1 140px; min-width:0;}
+:root[data-skin="bridge"] .khBar .keysTog{margin-left:auto; flex:none; height:auto; min-height:0; padding:2px 4px; border:0; background:none; color:var(--muted); font-size:12px; text-decoration:underline; text-underline-offset:3px;}
 :root[data-skin="bridge"] .khBar .keysTog:hover{color:var(--text);}
 :root[data-skin="bridge"] .khBar .keysTog[aria-pressed=true]{color:var(--accent);}
 @media (min-width:641px){:root[data-skin="bridge"] .khRows .row,:root[data-skin="bridge"] .stLend label.fieldBlock{grid-template-columns:220px minmax(0,1fr);}
 :root[data-skin="bridge"] .khRows .row input[type=checkbox],:root[data-skin="bridge"] .stLend input[type=checkbox]{margin-left:0; align-self:flex-start;}
 :root[data-skin="bridge"] .shFld .shLbl{flex:0 0 220px;}
 :root[data-skin="bridge"] .shFld .shCtl{flex:1 1 auto; width:auto; min-width:0; justify-content:flex-start; flex-wrap:wrap;}
-:root[data-skin="bridge"] .shFld .shCtl input[type=text],:root[data-skin="bridge"] .shFld .shCtl input[type=number],:root[data-skin="bridge"] .shFld .shCtl input[type=password],:root[data-skin="bridge"] .shFld .shCtl select{flex:1 1 160px; width:auto; min-width:140px;}}
+:root[data-skin="bridge"] .shFld .shCtl > input[type=text],:root[data-skin="bridge"] .shFld .shCtl > input[type=number],:root[data-skin="bridge"] .shFld .shCtl > input[type=password],:root[data-skin="bridge"] .shFld .shCtl > select{flex:1 1 160px; width:auto; min-width:140px;}}
 :root[data-skin="bridge"] .khRows .row:hover,:root[data-skin="bridge"] .shFld:hover{background:var(--soft,rgba(128,128,128,.07));}
-:root[data-skin="bridge"] .khRows .row > label{display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px;}
-:root[data-skin="bridge"] .khRows .row > label .shHelp{margin-left:0;}
-:root[data-skin="bridge"] .khRows .row > label .rowTools{flex-basis:100%; margin-left:0; gap:10px; flex-wrap:wrap;}
+:root[data-skin="bridge"] .khRows .row > label{display:block;}
+:root[data-skin="bridge"] .khRows .row > label .shHelp{display:inline-grid; margin-left:6px; vertical-align:middle;}
+:root[data-skin="bridge"] .khRows .row > label .rowTools{display:flex; margin:2px 0 0; gap:2px 10px; flex-wrap:wrap;}
+:root[data-skin="bridge"] .khRows .row > label .rowTools:empty{display:none;}
 :root[data-skin="bridge"] .khRows .row > label .rowBtn{border:0; padding:0; background:none; color:var(--link); text-decoration:underline; text-underline-offset:2px; font-size:12px;}
 :root[data-skin="bridge"] .khRows .row .rowKey{grid-column:1 / -1; font-size:12px; color:var(--faint); overflow-wrap:anywhere;}
 :root[data-skin="bridge"] .khRows .row .actions,:root[data-skin="bridge"] .khRows .row .acts{display:flex; flex-wrap:wrap; gap:8px;}
@@ -3613,7 +3636,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 <header class="topbar">
   <button id="sidebarToggle" class="iconBtn" type="button" title="Collapse navigation" aria-label="Collapse navigation">☰</button>
   <div class="brandMark" aria-hidden="true"><img src="/favicon.png" alt="" /></div>
-  <div class="topTitle"><h1>EndpointOps Core</h1><p class="sub">You define the box. EndpointOps keeps everything in it</p><span class="hidden" id="topBuild">Build 26.12.12</span></div>
+  <div class="topTitle"><h1>EndpointOps Core</h1><p class="sub">You define the box. EndpointOps keeps everything in it</p><span class="hidden" id="topBuild">Build 26.12.13</span></div>
   <div class="globalSearch"><input id="globalSearch" type="search" placeholder="Search pages, settings, endpoints, commands…" autocomplete="off" maxlength="200" /><span class="navKbdHint" aria-hidden="true">Ctrl K</span><div id="globalSearchResults" class="globalSearchResults hidden"></div></div>
   <div class="topStatus"><span class="topDock">
     <span class="popoverWrap"><button id="wizardLauncher" class="iconBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="wizardMenu" title="Guided setup wizards" aria-label="Guided setup wizards">✦</button><div id="wizardMenu" class="euPopover hidden" role="menu" aria-labelledby="wizardLauncher"></div></span>
@@ -5621,7 +5644,7 @@ Two things about search results:
 
 **First-time setup for the Conform Signer.** **Download Conform Signer** on the **Policies** page is always available.
 
-- **Windows:** download and run `EndpointOpsConformSigner.exe`. No Python install is needed. Choose **Generate a new key for me** (recommended the first time). It creates an RSA key pair and certificate for you, with no OpenSSL and no typed commands. One step stays manual on purpose: registering the certificate as trusted on your Core server, because the server never accepts trust changes over the network. The app shows you the exact command, with a **Copy to clipboard** button.
+- **Windows:** download and run `EndpointOpsConformSigner.exe`. No Python install is needed. Choose **Generate a new key for me** (recommended the first time). It creates an RSA key pair and certificate for you, with no OpenSSL and no typed commands. One step needs a person with root access to your Core server on purpose: trusting the certificate, because the server never trusts a key just because a web page asked. You can do it two ways. In Core's **Set up Core** wizard, **Signing key** step, choose **Check the signer's key**, compare the fingerprint shown there with the **Key fingerprint** in the Conform Signer, tick that it matches and choose **Ask the server to trust this key** (it asks for your authenticator code). Core then shows a command for a root operator to run on the server; it prints the same fingerprint again and waits for them to type APPROVE. If a different key is already trusted, the wizard shows it and asks you to confirm replacing it. Or use the command the app shows, with a **Copy to clipboard** button.
 - **macOS and Linux:** run `python3 Server/EndpointOpsConformSigner.py`. It is the same tool with the same **Generate a new key for me** flow, not yet packaged as a standalone binary.
 
 Your answers are written to `Server/Sign-ConformPolicy.config.json`, the file the command-line signer also reads, so both tools always use the same key and key ID. To rotate your key later, start the app and choose **Change settings &gt; Generate a new key for me**. It walks you through registering the new certificate.
@@ -7641,6 +7664,20 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
         <pre class="docText"># EndpointOps changelog
 
 What changed in each release, newest first. Earlier releases are not listed.
+
+## v26.12.13 - Updates work on a fresh install, and a simpler setup
+
+*12 December 2026*
+
+**Update to latest works out of the box.** The installer now sets the public EndpointOps repository as the update source and pins the EndpointOps release key, so **Update to latest (verified)** no longer stops with "Git-based toolkit updates are not configured". On a server that was installed earlier, run `sudo bash /opt/endpointops-app/Server/pin-toolkit-update-source.sh` once on the server console, then update.
+
+**Trust your signing key from the setup wizard.** The **Signing key** step now reads the key from the Conform Signer, shows its fingerprint, and asks you to confirm it matches. The request then waits for a person with root access on the server to approve it with `Create-RootApproval.py`, which shows the same fingerprint to compare. The step checks the result afterwards, and if a different key is already trusted it names both and asks before replacing it.
+
+**One setup, not two.** The first-run wizard before sign-in now asks only for the server address, the HTTPS certificate and the administrator account. Company name and logo, vulnerability scanning, installing the proxy and cache on this server, and your first agent package moved into the setup wizard that opens after you sign in. Each step is ticked to begin with and has a test button.
+
+**Conform Signer works behind a proxy.** You can now change the Core URL in the signer's own window, so it no longer depends on a file you have to create by hand. `https://example.com` and `https://example.com:443` are treated as the same address. When the signer refuses a page, it shows both addresses and what to change, and Core's Conform page says the same. Download the new signer and, if you had set a Core URL with a port that browsers do not use, change it once.
+
+**Tidier dialogs.** Action buttons in the settings dialogs sit in an even grid, help marks stay beside their labels, and long tables and rows wrap inside the dialog instead of being cut off.
 
 ## v26.12.12 - Core Status and a guided setup
 
@@ -18426,13 +18463,31 @@ async function detectConformSigner(){
   return (d&&d.ok)?d:null;
  }catch(e){ clearTimeout(timer); return null; }
 }
+async function diagnoseConformSigner(){
+ const info=await detectConformSigner();
+ if(info) return {state:'online',info};
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),1500);
+ try{
+  await fetch(conformSignerBaseUrl()+'/health',{mode:'no-cors',signal:ctrl.signal,cache:'no-store'});
+  clearTimeout(timer);
+  return {state:'rejected',info:null};
+ }catch(e){ clearTimeout(timer); return {state:'offline',info:null}; }
+}
+function conformSignerFailureText(state){
+ const addr=`127.0.0.1:${Number(safeLocalGet('conformSignerPort'))||CONFORM_SIGNER_DEFAULT_PORT}`;
+ const here=location.origin;
+ if(state==='rejected') return `The Conform Signer is running at ${addr} but refused this page, because this page's address (${here}) is not the Core URL the signer accepts. Open the signer, choose Change Core URL, enter ${here} and save, then press Recheck. The signer's window shows the address it expects. Addresses that differ only by the default port (https 443, http 80) count as the same.`;
+ return `Conform Signer not detected on this browser's machine at ${addr}. Start the app, or paste an already-signed policy instead. If it is already running, its Core URL may not match this page's address (${here}): open the signer, choose Change Core URL, enter ${here} and save, then press Recheck.`;
+}
 async function refreshConformSignerStatus(){
  const st=$('#conformSignerStatus');
  if(st){ st.textContent='Checking for the local Conform Signer companion app…'; }
- const info=await detectConformSigner();
+ const diag=await diagnoseConformSigner();
+ const info=diag.info;
  if(!st) return info;
  if(info) st.textContent=`Conform Signer detected (key '${info.keyId}'). Ready for one-click signing — nothing is pasted, and the key never leaves your machine.`;
- else st.textContent=`Conform Signer not detected on this browser's machine at 127.0.0.1:${Number(safeLocalGet('conformSignerPort'))||CONFORM_SIGNER_DEFAULT_PORT}. Start the app, or use the Advanced paste fallback below.`;
+ else st.textContent=conformSignerFailureText(diag.state);
  const banner=$('#conformSignerBanner'); if(banner) banner.classList.toggle('online',!!info);
  const dot=$('#conformSignerDot'); if(dot) dot.className='pulse-dot '+(info?'purple':'warn');
  return info;
@@ -19257,48 +19312,6 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
   window.openConformPolicyWizard = openConformPolicyWizard;
   window.buildUpdateModalStatus = buildUpdateModalStatus;
   window.buildUpdateModalFinish = buildUpdateModalFinish;
-  async function wizardProvisionLocalCacheNode(s){
-    // Mirrors provisionCacheNodeOverSsh() (see the Update Proxy/Cache tab)
-    // exactly -- same CSRF/step-up/route/response-shape handling -- but
-    // built from wizard state rather than that panel's DOM inputs, and
-    // hardcoded to loopback since this step always targets "this server".
-    try{
-      let extra={};
-      if(stepUpRequired()){
-        const t=await getStepUpToken('proxy-cache-node-ssh-provision','Confirm setting up the local proxy/cache node with your authenticator.\n\nEnter your current 6-digit code:');
-        if(t===null){ s.error='Cancelled.'; return false; }
-        extra={'X-EndpointOps-StepUp-Token':t};
-      }
-      const remoteProvision={host:'127.0.0.1',port:22,username:'root',authMethod:'password',credential:s.cachePassword};
-      const r=await fetch('/api/admin/proxy-cache/node',{method:'POST',headers:Object.assign({},csrfHeaders(),extra),body:JSON.stringify({name:'Local',url:s.cacheUrl,site:s.cacheSite||'Home',priority:20,mirrorAllowedDomains:'',remoteProvision})});
-      const d=await r.json().catch(()=>({}));
-      s.cachePassword=''; // never re-sent or re-shown -- clear immediately, success or failure
-      if(!r.ok||d.ok===false){ s.error=d.error||'Could not create the node.'; return false; }
-      const rp=d.summary&&d.summary.remoteProvision;
-      if(!rp||!rp.jobId){ s.error='Node registered, but no provisioning job was started.'; return false; }
-      s.cacheProgress='Installing the cache node…';
-      const job=await awaitCacheNodeProvisionJob(rp.jobId,st=>{ s.cacheProgress=st.message; });
-      s.cacheProgress='';
-      if(!job){ s.error='Node registered, but the local install has not reported back yet. It may still be running — check the node before retrying.'; return false; }
-      if(job.Status==='unknown'){ s.error="Node registered, but the install's outcome is unknown: "+(job.Message||'no record of the job'); return false; }
-      if(job.Status!=='succeeded'){ s.error='Node registered, but the local install failed: '+(job.Error||(job.Result&&job.Result.message)||'unknown error'); return false; }
-      await loadConfigFromServer().catch(()=>{});
-      return true;
-    }catch(err){ s.cachePassword=''; s.error='Provisioning failed: '+err.message; return false; }
-  }
-  async function wizardGenerateDeployPackage(s){
-    try{
-      const opt={os:s.deployPlatform||'windows', method:'package', group:'Pilot', serverUrl:(s.serverUrl||defaultServerUrl()).trim().replace(/\/$/,''), expiresHours:24, maxUses:1, allowSelfSignedCertificate:!!s.deployAllowSelfSigned, expectedHostnames:[], expectedMachineGuids:[]};
-      const r=await fetch('/api/admin/standard/enrollment-package',{method:'POST',headers:csrfHeaders(),body:JSON.stringify(opt)});
-      if(!r.ok){ const b=await r.json().catch(()=>({})); s.error=b.error||'Package generation failed.'; return false; }
-      const blob=await r.blob();
-      const cd=r.headers.get('Content-Disposition')||'';
-      const m=/filename=([^;]+)/i.exec(cd);
-      const name=m?m[1].replaceAll('"',''):`EndpointOps-Standard-${opt.os}-enrollment.zip`;
-      downloadBlobAs(blob,name);
-      return true;
-    }catch(err){ s.error='Package generation failed: '+err.message; return false; }
-  }
   function openDeployGuidedWizard(){
     let modal=qs('#deployGuidedModal'); if(modal) modal.remove();
     const STEPS=['platform','server','target','review'];
@@ -19932,10 +19945,6 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       {id:'serverUrl'},
       {id:'tls'},
       {id:'admin', skipIf:s=>s.skipAccountSteps},
-      {id:'company'},
-      {id:'cache'},
-      {id:'deploy', skipIf:s=>s.mode!=='Standard'},
-      {id:'vulnScan'},
       {id:'done'},
     ];
     function computeSteps(s){ return STEP_DEFS.filter(d=>!d.skipIf||!d.skipIf(s)); }
@@ -19944,11 +19953,7 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       mode:wgDefault?'Standard':'Enterprise',
       serverUrl:(config.AgentApi&&config.AgentApi.ServerUrl)||'',
       admin:'', pw:'', pw2:'',
-      companyName:(config.Branding&&config.Branding.ClientName)||'', logoFile:null,
-      cacheSetup:'no', cacheUrl:'https://127.0.0.1:8443', cacheSite:'Home', cachePassword:'',
       tlsSetup:'no', tlsMode:'letsencrypt', tlsDomains:'', tlsEmail:'', tlsAgreeTos:false,
-      deployAgents:'no', deployPlatform:'windows', deployAllowSelfSigned:false,
-      vulnScanLinuxMac:false, vulnScanWindows:false, vulnScanThirdParty:false, nvdApiKey:'',
     };
     state.steps=computeSteps(state);
     const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19979,43 +19984,10 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
           <label class="fieldBlock"><span class="fieldLabel">Username</span><span class="fieldControl"><input id="frAdmin" type="text" value="${esc(state.admin)}" autocomplete="username"></span></label>
           <label class="fieldBlock"><span class="fieldLabel">Password</span><span class="fieldControl"><input id="frPw" type="password" autocomplete="new-password"><span class="fieldHelp">At least 12 characters required.</span></span></label>
           <label class="fieldBlock"><span class="fieldLabel">Confirm password</span><span class="fieldControl"><input id="frPw2" type="password" autocomplete="new-password"></span></label>`;
-        case 'company': return `<h2>Company information</h2><p class="small">Shown in Core, Dashboard, and endpoint prompts. You can change this anytime under Branding.</p>
-          <label class="fieldBlock"><span class="fieldLabel">Company / client name</span><span class="fieldControl"><input id="frCompanyName" type="text" value="${esc(state.companyName)}" placeholder="Acme IT"></span></label>
-          <label class="fieldBlock"><span class="fieldLabel">Logo <span class="small">(optional, PNG/JPEG/GIF)</span></span><span class="fieldControl"><input id="frLogoFile" type="file" accept="image/png,image/jpeg,image/gif"></span></label>`;
-        case 'cache': return `<h2>Proxy/cache node <span class="small">(optional)</span></h2><p class="small">A local proxy/cache reduces vendor update bandwidth for endpoints at this site. You can add this, or a separate remote node, later from Update Proxy/Cache.</p>
-          <div class="fieldStack" style="margin-top:12px">
-            <label><input type="radio" name="frCache" value="no" ${state.cacheSetup==='no'?'checked':''}> Not now</label>
-            <label><input type="radio" name="frCache" value="yes" ${state.cacheSetup==='yes'?'checked':''}> Set up a proxy/cache on this server now</label>
-          </div>
-          ${state.cacheSetup==='yes'?`
-          <label class="fieldBlock"><span class="fieldLabel">Node URL</span><span class="fieldControl"><input id="frCacheUrl" type="text" value="${esc(state.cacheUrl)}"><span class="fieldHelp">Keep 127.0.0.1 unless you already have DNS/routing set up for this box under another name &mdash; this server itself has to be able to resolve and connect to whatever you put here (e.g. for "Fetch &amp; pin now" later), not just your browser.</span></span></label>
-          <label class="fieldBlock"><span class="fieldLabel">Site</span><span class="fieldControl"><input id="frCacheSite" type="text" value="${esc(state.cacheSite)}"></span></label>
-          <label class="fieldBlock"><span class="fieldLabel">This container's root password</span><span class="fieldControl"><input id="frCachePassword" type="password" autocomplete="off"><span class="fieldHelp">The same password you set for this LXC during creation. Used once, over SSH to 127.0.0.1, to install the proxy/cache role on this same box &mdash; never stored.</span></span></label>`:''}`;
-        case 'deploy': return `<h2>Deploy your first agent <span class="small">(optional)</span></h2><p class="small">Generate a Standard enrollment package for a pilot endpoint. You can always do this later from Deploy Agents.</p>
-          <div class="fieldStack" style="margin-top:12px">
-            <label><input type="radio" name="frDeploy" value="no" ${state.deployAgents==='no'?'checked':''}> Not now</label>
-            <label><input type="radio" name="frDeploy" value="yes" ${state.deployAgents==='yes'?'checked':''}> Generate an enrollment package now</label>
-          </div>
-          ${state.deployAgents==='yes'?`
-          <label class="fieldBlock"><span class="fieldLabel">Platform</span><span class="fieldControl"><select id="frDeployPlatform"><option value="windows" ${state.deployPlatform==='windows'?'selected':''}>Windows</option><option value="linux" ${state.deployPlatform==='linux'?'selected':''}>Linux</option><option value="macos" ${state.deployPlatform==='macos'?'selected':''}>macOS</option></select></span></label>
-          ${state.deployPlatform==='windows'?'<p class="small">Windows endpoints also install the Tray Companion (status icon + manual update requests) by default. Turn it off fleet-wide in User Experience &gt; Tray Companion.</p>':''}
-          <label><input type="checkbox" id="frDeployAllowSelfSigned" ${state.deployAllowSelfSigned?'checked':''}> Allow self-signed certificate <span class="small">(pilot/lab only &mdash; leave unchecked for a server with a trusted or Let's Encrypt certificate)</span></label>`:''}`;
-        case 'vulnScan': return `<h2>Vulnerability scanning <span class="small">(optional)</span></h2><p class="small">Unattended daily scan via endpointops-vulnerability-scan.timer, matching endpoints' installed software against free public CVE sources. Findings surface on the Dashboard. You can change any of this later under System &amp; Access &gt; Vulnerability scanning.</p>
-          <div class="fieldStack" style="margin-top:12px">
-            <label><input type="checkbox" id="frVulnLinuxMac" ${state.vulnScanLinuxMac?'checked':''}> <b>Linux/macOS</b> &mdash; via OSV.dev (free, no account)</label>
-            <label><input type="checkbox" id="frVulnWindows" ${state.vulnScanWindows?'checked':''}> <b>Windows OS</b> &mdash; via Microsoft's MSRC catalog (free, no account, Standard mode only)</label>
-            <label><input type="checkbox" id="frVulnThirdParty" ${state.vulnScanThirdParty?'checked':''}> <b>Third-party Windows apps</b> &mdash; via the NVD CPE API (free API key, all Windows endpoints)</label>
-          </div>
-          ${state.vulnScanThirdParty?`
-          <div class="fieldStack" style="margin-top:12px;border-top:1px solid var(--border,#dcdcdc);padding-top:10px">
-            <p class="small">Third-party app scanning needs a free NVD API key to run at a useful pace (raises the rate limit from 5 to 50 requests/30s). Request one at <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">nvd.nist.gov</a>, then paste it below.</p>
-            <label class="fieldBlock"><span class="fieldLabel">NVD API key</span><span class="fieldControl"><input id="frNvdApiKey" type="password" autocomplete="new-password" value="${esc(state.nvdApiKey)}" placeholder="Paste your free NVD API key"><span class="fieldHelp">Stored encrypted on the server. Leave blank to add it later from System &amp; Access &gt; Vulnerability scanning.</span></span></label>
-            <p class="small">Once enabled and scanned at least once, use "Discover new apps" under Third-party Windows apps to find candidates beyond the starter curated list &mdash; each suggestion is reviewed and approved by you, never added automatically.</p>
-          </div>`:''}`;
         case 'done': {
           return state.skipAccountSteps
           ? `<h2>All set</h2><p class="small">Setup is complete. Reopen this wizard anytime from Home &rsaquo; Getting started.</p>`
-          : `<h2>All set</h2><p class="small">Your admin account is created and sign-in is now enabled. Next: <b>sign in</b> (you'll set up MFA), then ${state.mode==='Standard'?'deploy your first agent from <b>Deploy Agents</b>':'configure directory sign-in and policy under <b>Core Settings</b>'}.</p>`;
+          : `<h2>All set</h2><p class="small">Your admin account is created and sign-in is now enabled. Next: <b>sign in</b> (you'll set up MFA). Core then opens a short setup for everything that needs a signed-in administrator: your licence, signing key, company name, vulnerability scanning, the package cache, backups${state.mode==='Standard'?' and your first agent':''}. Every step is ticked by default and you can skip any of them.</p>`;
         }
       }
     }
@@ -20024,7 +19996,6 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       try{
         setPath(config,'Deployment.Mode',state.mode);
         if(state.serverUrl) setPath(config,'AgentApi.ServerUrl',state.serverUrl);
-        if(state.companyName) setPath(config,'Branding.ClientName',state.companyName);
         if(state.tlsSetup==='yes'){
           setPath(config,'WebServer.TlsMode',state.tlsMode);
           setPath(config,'WebServer.TlsEnabled',true);
@@ -20057,7 +20028,6 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       state.busy=true; state.error=''; render();
       try{
         setPath(config,'Setup.WizardCompleted',true);
-        if(state.companyName) setPath(config,'Branding.ClientName',state.companyName);
         refreshRaw();
         const cr=await fetch('/api/config',{method:'POST',headers:csrfHeaders(),body:qs('#rawJson').value});
         const cb=await cr.json().catch(()=>({})); if(!cr.ok||!cb.ok) throw new Error(cb.error||'Could not save configuration.');
@@ -20069,15 +20039,10 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       if(id==='serverUrl'){state.serverUrl=(qs('#frServerUrl')?.value||'').trim();}
       if(id==='tls'){const m=modal.querySelector('input[name=frTls]:checked'); if(m)state.tlsSetup=m.value; const mm=modal.querySelector('input[name=frTlsMode]:checked'); if(mm)state.tlsMode=mm.value; state.tlsDomains=(qs('#frTlsDomains')?.value||'').trim(); state.tlsEmail=(qs('#frTlsEmail')?.value||'').trim(); state.tlsAgreeTos=!!qs('#frTlsAgreeTos')?.checked;}
       if(id==='admin'){state.admin=(qs('#frAdmin')?.value||'').trim(); state.pw=qs('#frPw')?.value||''; state.pw2=qs('#frPw2')?.value||'';}
-      if(id==='company'){state.companyName=(qs('#frCompanyName')?.value||'').trim(); state.logoFile=qs('#frLogoFile')?.files?.[0]||null;}
-      if(id==='cache'){const m=modal.querySelector('input[name=frCache]:checked'); if(m)state.cacheSetup=m.value; state.cacheUrl=(qs('#frCacheUrl')?.value||'').trim(); state.cacheSite=(qs('#frCacheSite')?.value||'').trim(); state.cachePassword=qs('#frCachePassword')?.value||'';}
-      if(id==='deploy'){const m=modal.querySelector('input[name=frDeploy]:checked'); if(m)state.deployAgents=m.value; state.deployPlatform=qs('#frDeployPlatform')?.value||state.deployPlatform; state.deployAllowSelfSigned=!!qs('#frDeployAllowSelfSigned')?.checked;}
-      if(id==='vulnScan'){state.vulnScanLinuxMac=!!qs('#frVulnLinuxMac')?.checked; state.vulnScanWindows=!!qs('#frVulnWindows')?.checked; state.vulnScanThirdParty=!!qs('#frVulnThirdParty')?.checked; state.nvdApiKey=qs('#frNvdApiKey')?.value??state.nvdApiKey;}
     }
     function validate(){
       const id=state.steps[state.step].id;
       if(id==='admin'){ if(!state.admin) return 'Enter a username.'; if((state.pw||'').length<12) return 'Password must be at least 12 characters.'; if(state.pw!==state.pw2) return 'Passwords do not match.'; }
-      if(id==='cache' && state.cacheSetup==='yes'){ if(!state.cacheUrl) return 'Enter the node URL.'; if(!state.cachePassword) return 'Enter this container\'s root password, or choose "Not now".'; }
       if(id==='tls' && state.tlsSetup==='yes' && state.tlsMode==='letsencrypt'){ if(!state.tlsDomains) return 'Enter at least one domain.'; if(!state.tlsEmail) return 'Enter an account email.'; if(!state.tlsAgreeTos) return 'You must agree to the Let\'s Encrypt subscriber agreement to continue.'; }
       return '';
     }
@@ -20085,47 +20050,12 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       capture(); const err=validate(); if(err){state.error=err; render(); return;}
       state.error='';
       const id=state.steps[state.step].id;
-      if(id==='company' && state.logoFile){
-        state.busy=true; render();
-        try{ await handleLogoFile(state.logoFile); await uploadLogoToServer(); }
-        catch(e){ state.error='Logo upload skipped: '+e.message; }
-        state.logoFile=null;
-      }
-      if(id==='tls'){
-        state.deployAllowSelfSigned=(state.tlsSetup==='yes' && state.tlsMode==='selfsigned');
-      }
-      if(id==='cache' && state.cacheSetup==='yes'){
-        state.busy=true; render();
-        const ok=await wizardProvisionLocalCacheNode(state);
-        state.busy=false;
-        if(!ok){ render(); return; }
-      }
-      if(id==='deploy' && state.deployAgents==='yes'){
-        state.busy=true; render();
-        const ok=await wizardGenerateDeployPackage(state);
-        state.busy=false;
-        if(!ok){ render(); return; }
-      }
-      if(id==='vulnScan'){
-        setPath(config,'VulnerabilityScanning.Enabled',state.vulnScanLinuxMac);
-        setPath(config,'VulnerabilityScanning.WindowsEnabled',state.vulnScanWindows);
-        setPath(config,'VulnerabilityScanning.ThirdPartyWindowsApps.Enabled',state.vulnScanThirdParty);
-        if(state.vulnScanThirdParty && state.nvdApiKey){
-          state.busy=true; render();
-          try{
-            const r=await fetch('/api/admin/vulnerability-scanning/nvd-key',{method:'POST',headers:csrfHeaders(),body:JSON.stringify({key:state.nvdApiKey})});
-            const b=await r.json().catch(()=>({})); if(!r.ok||!b.ok) throw new Error(b.error||'Could not save the NVD API key.');
-            state.nvdApiKey='';
-          }catch(e){ state.busy=false; state.error='NVD key not saved: '+e.message; render(); return; }
-          state.busy=false;
-        }
-      }
-      if(id==='vulnScan'){ await finish(); return; }
+      if(state.step===state.steps.length-2){ await finish(); return; }
       state.busy=false; state.step++; render();
     }
     function render(){
       const id=state.steps[state.step].id;
-      const nextLabel=id==='vulnScan'?'Finish setup':'Next';
+      const nextLabel=state.step===state.steps.length-2?'Finish setup':'Next';
       modal.innerHTML=`<div class="modalPanel"><div class="paneHeader"><div><h2>First-run setup</h2><p class="small">Step ${Math.min(state.step+1,state.steps.length)} of ${state.steps.length}</p></div><div style="display:flex;gap:8px;align-items:center">${(state.skipAccountSteps && id!=='done')?`<button data-fr="skip" ${state.busy?'disabled':''}>Skip setup</button>`:''}<button data-fr="close">Close</button></div></div>
         <div id="frBody">${body()}</div>
         ${state.error?`<div class="status bad">${esc(state.error)}</div>`:''}
@@ -20139,11 +20069,8 @@ $('#downloadRequired').onclick=()=>download('RequiredFiles.json',$('#requiredRaw
       modal.querySelector('[data-fr="back"]')?.addEventListener('click',()=>{capture(); state.error=''; state.step=Math.max(0,state.step-1); render();});
       modal.querySelector('[data-fr="next"]')?.addEventListener('click',next);
       modal.querySelector('[data-fr="signin"]')?.addEventListener('click',()=>{window.location.href='/login';});
-      modal.querySelectorAll('input[name=frCache]').forEach(r=>r.addEventListener('change',()=>{state.cacheSetup=modal.querySelector('input[name=frCache]:checked')?.value||'no'; render();}));
-      modal.querySelectorAll('input[name=frDeploy]').forEach(r=>r.addEventListener('change',()=>{state.deployAgents=modal.querySelector('input[name=frDeploy]:checked')?.value||'no'; render();}));
       modal.querySelectorAll('input[name=frTls]').forEach(r=>r.addEventListener('change',()=>{state.tlsSetup=modal.querySelector('input[name=frTls]:checked')?.value||'no'; render();}));
       modal.querySelectorAll('input[name=frTlsMode]').forEach(r=>r.addEventListener('change',()=>{state.tlsMode=modal.querySelector('input[name=frTlsMode]:checked')?.value||'letsencrypt'; render();}));
-      qs('#frVulnThirdParty')?.addEventListener('change',()=>{capture(); render();});
     }
     render(); modal.classList.add('open');
   }
@@ -23760,7 +23687,9 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     if(!ev.length)return '<div class="dvc shGrp">'+head+'<p class="mut csNone">No warnings or errors in the recent server log.</p></div>';
     return '<div class="dvc shGrp">'+head+ev.map(function(e){
       return '<div class="csEvent"><span class="shS '+(e.Level==='ERROR'?'bad':'warn')+' csEvLvl">'+(e.Level==='ERROR'?'Error':'Warning')+'</span>'
-        +'<span class="csEvTx">'+esc(e.Message)+(e.Count>1?' <span class="mut">(\u00D7'+e.Count+')</span>':'')+'</span>'
+        +'<span class="csEvTx">'+esc(e.Message)+(e.Count>1?' <span class="mut">(\u00D7'+e.Count+')</span>':'')
+        +(e.Cause?'<div>'+esc(e.Cause)+'</div><div class="csNext"><b>Next:</b> '+esc(e.Next)+'</div>'+(e.Page?'<div>'+btn('Open','csgo:'+e.Page,'')+'</div>':''):'<div class="mut">No guided fix for this one yet. Check Core troubleshooting, or copy the line when asking for help.</div>')
+        +'</span>'
         +'<span class="mut csEvWhen">'+esc(when(e.Last))+'</span></div>';
     }).join('')+'</div>';
   }
@@ -23800,6 +23729,8 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     var act=fixTarget(c)?btn(BUSY[c.Id]?'Fixing…':'Fix now','csfix:'+c.Id,'pri'):c.Step&&c.Colour!=='green'?btn(c.Colour==='grey'?'Set up now':'Fix now','csfix:'+c.Id,'pri'):'';
     return K.modal(c.Label,body,K.footer('',(fixable?act:'')+btn('Check again','res:cs.status',''),'Close'));
   });
+
+  X.acts.csgo=function(page){if(page)V.nav(page);};
 
   X.acts.csfix=function(id){
     var c=find(id); if(!c||BUSY[id])return;
@@ -28316,6 +28247,8 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     try{
       switch(name){
         case 'detectConformSigner':return typeof detectConformSigner!=='undefined'?detectConformSigner:undefined;
+        case 'diagnoseConformSigner':return typeof diagnoseConformSigner!=='undefined'?diagnoseConformSigner:undefined;
+        case 'conformSignerFailureText':return typeof conformSignerFailureText!=='undefined'?conformSignerFailureText:undefined;
         case 'signWithLocalSigner':return typeof signWithLocalSigner!=='undefined'?signWithLocalSigner:undefined;
         case 'conformSignerBaseUrl':return typeof conformSignerBaseUrl!=='undefined'?conformSignerBaseUrl:undefined;
         case 'specs':return typeof CONFORM_CAPABILITY_FIELD_SPECS!=='undefined'?CONFORM_CAPABILITY_FIELD_SPECS:undefined;
@@ -28383,17 +28316,17 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   }
 
   /* ---------- Conform Signer companion ---------- */
-  var SG={state:'idle',info:null};
+  var SG={state:'idle',info:null,why:''};
   function startSigner(){
-    var det=core('detectConformSigner');
+    var det=core('detectConformSigner'),dia=core('diagnoseConformSigner');
     if(typeof det!=='function'){SG.state='unavailable';SG.info=null;return;}
-    SG.state='checking';SG.info=null;
-    Promise.resolve().then(det).then(function(info){SG.info=info||null;SG.state=info?'online':'offline';},function(){SG.info=null;SG.state='offline';}).then(function(){V.render();});
+    SG.state='checking';SG.info=null;SG.why='';
+    Promise.resolve().then(typeof dia==='function'?dia:function(){return Promise.resolve(det()).then(function(i){return {state:i?'online':'offline',info:i||null};});}).then(function(d){SG.info=d.info||null;SG.why=d.state==='rejected'?'rejected':'';SG.state=d.info?'online':'offline';},function(){SG.info=null;SG.why='';SG.state='offline';}).then(function(){V.render();});
   }
   function signerAddr(){var f=core('conformSignerBaseUrl');try{return String(f()).replace(/^https?:\/\//,'');}catch(e){return '127.0.0.1';}}
   function signerText(){
     if(SG.state==='online')return 'Conform Signer detected (key ‘'+(SG.info&&SG.info.keyId||'')+'’). Ready for one-click signing — nothing is pasted, and the key never leaves your machine.';
-    if(SG.state==='offline')return 'Conform Signer not detected on this browser’s machine at '+signerAddr()+'. Start the app, or paste an already-signed policy instead.';
+    if(SG.state==='offline'){var ft=core('conformSignerFailureText');if(typeof ft==='function'){try{return ft(SG.why==='rejected'?'rejected':'offline');}catch(e){}}return 'Conform Signer not detected on this browser’s machine at '+signerAddr()+'. Start the app, or paste an already-signed policy instead.';}
     if(SG.state==='unavailable')return 'This console build cannot look for the Conform Signer. Paste an already-signed policy instead.';
     return 'Checking for the local Conform Signer companion app…';
   }
@@ -30361,7 +30294,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       var hn=r.querySelector('.hint'),t=helpText(d.getAttribute('data-path'))||(hn?hn.textContent.replace(/\s+/g,' ').trim():'');if(!t)return;
       var s=document.createElement('span');s.className='shHelp';s.tabIndex=0;s.setAttribute('role','img');
       s.setAttribute('aria-label',lbl(l)+': '+t);s.setAttribute('data-h',t);s.textContent='?';
-      l.appendChild(s);
+      l.insertBefore(s,l.querySelector('.rowTools'));
     });
   }
   T.interval(function(){var m=q1('#dvModal');if(m)helpify(m);},500);
@@ -30431,7 +30364,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
           +sub('stAdv','<div class="grid2 sbKv"><div><span>Web update allowed: dependencies</span>'+S.flag(po.DependenciesAllowWebUpdate)+'</div><div><span>Web update allowed: system</span>'+S.flag(po.SystemUpdateAllowWebUpdate)+'</div><div><span>Web update allowed: toolkit</span>'+S.flag(po.ToolkitUpdateAllowWebUpdate)+'</div>'
           +'<div><span>Broker path unit active</span>'+S.flag(br.PathUnitActive)+'</div><div><span>Privileged helper installed</span>'+S.flag(br.HelperInstalled)+'</div><div><span>Request queue writable</span>'+S.flag(br.QueueWritableByWebService)+'</div></div>');
       });
-      h+=sub('stDiag','<span class="mut">Diagrams of this server:</span> <a class="btn2 sm" href="/api/admin/system/diagram/dataflow?format=html" target="_blank" rel="noopener">View data flow</a> <a class="btn2 sm" href="/api/admin/system/diagram/dataflow?format=svg" target="_blank" rel="noopener">Download .svg</a> <a class="btn2 sm" href="/api/admin/system/diagram/architecture?format=html" target="_blank" rel="noopener">View architecture</a> <a class="btn2 sm" href="/api/admin/system/diagram/architecture?format=svg" target="_blank" rel="noopener">Download .svg</a>');
+      h+=sub('stDiag','<span class="stDg"><b>Data flow diagram</b><a class="btn2 sm" href="/api/admin/system/diagram/dataflow?format=html" target="_blank" rel="noopener">View</a><a class="btn2 sm" href="/api/admin/system/diagram/dataflow?format=svg" target="_blank" rel="noopener">Download .svg</a></span><span class="stDg"><b>Architecture diagram</b><a class="btn2 sm" href="/api/admin/system/diagram/architecture?format=html" target="_blank" rel="noopener">View</a><a class="btn2 sm" href="/api/admin/system/diagram/architecture?format=svg" target="_blank" rel="noopener">Download .svg</a></span>');
       return h+host('upd');
     }});
   def('dep',{icon:'db',title:'Server dependencies',desc:'Keeps the packages the server runs on up to date.',tab:'system',
@@ -30699,7 +30632,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     var it=I[id];if(!it||!avail(it))return '';
     var g=gate(),body;
     if(it.kind==='hub')return K.modal(it.title,K.note(it.desc)+it.body(it),K.footer('','','Close'),0);
-    body=K.note(it.desc)+(it.host&&!g?K.acts(btn('bp:open='+it.tab,'Compare to best practice','sm')):'')+(g||it.body(it));
+    body='<div class="shLedeRow">'+K.note(it.desc)+(it.host&&!g?btn('bp:open='+it.tab,'Compare to best practice','sm'):'')+'</div>'+(g||it.body(it));
     var lend=it.lend?lendFoot(it,it.lend):null;
     var f=lend!==null?lend:foot(it);
     if(it.live)f='<span class="shNote" role="status">Applied now</span><span class="sp"></span><button type="button" class="btn2 pri" data-act="close:1">Done</button>';
@@ -31207,6 +31140,12 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
         case 'configSaveStepUp':return typeof configSaveStepUp!=='undefined'?configSaveStepUp:undefined;
         case 'loadConfigFromServer':return typeof loadConfigFromServer!=='undefined'?loadConfigFromServer:undefined;
         case 'detectConformSigner':return typeof detectConformSigner!=='undefined'?detectConformSigner:undefined;
+        case 'handleLogoFile':return typeof handleLogoFile!=='undefined'?handleLogoFile:undefined;
+        case 'uploadLogoToServer':return typeof uploadLogoToServer!=='undefined'?uploadLogoToServer:undefined;
+        case 'downloadBlobAs':return typeof downloadBlobAs!=='undefined'?downloadBlobAs:undefined;
+        case 'defaultServerUrl':return typeof defaultServerUrl!=='undefined'?defaultServerUrl:undefined;
+        case 'deploymentIsStandard':return typeof deploymentIsStandard!=='undefined'?deploymentIsStandard:undefined;
+        case 'awaitCacheNodeProvisionJob':return typeof awaitCacheNodeProvisionJob!=='undefined'?awaitCacheNodeProvisionJob:undefined;
       }
     }catch(e){}
     return undefined;
@@ -31241,14 +31180,81 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     {id:'licence',comp:'licence',title:'Licence',ask:'Add your licence key',why:'Lets Conform send policy to your endpoints.'},
     {id:'signer',comp:'',title:'Conform Signer',ask:'Download the Conform Signer to this computer',why:'The app that signs new policies on your own machine. The signing key never leaves it.'},
     {id:'keys',comp:'keys',title:'Signing key',ask:'Create your signing key and trust it',why:'Core only accepts policies signed with a key you have trusted.'},
+    {id:'company',comp:'',title:'Company name and logo',ask:'Add your company name and logo',why:'Shown in Core, in reports and in prompts on endpoints.'},
+    {id:'scan',comp:'vulnerabilities',title:'Vulnerability scanning',ask:'Choose what to scan for vulnerabilities',why:'A daily scan matches installed software against public vulnerability lists.'},
     {id:'nvd',comp:'vulnerabilities',title:'Vulnerability data',ask:'Enter your NVD API key',why:'Lets Core download vulnerability data at a useful pace.'},
     {id:'packages',comp:'packages',title:'Package sources and cache',ask:'Set up the proxy and cache for software packages',why:'Cuts download traffic and keeps package sources checked.'},
+    {id:'deploy',comp:'',title:'Your first agent',ask:'Generate an enrolment package for a test endpoint',why:'Brings one pilot computer under management so you can see Core work.',when:function(){var f=core('deploymentIsStandard');return typeof f==='function'?!!f():cfgVal('Deployment.Mode')==='Standard';}},
     {id:'backup',comp:'backup',title:'Backups',ask:'Turn on scheduled backups',why:'Lets you recover this server if its disk fails.'}
   ];
   var W=null;
   var SG={state:'idle',info:null};
+  var CHK={swBk:1,swVLM:1,swVWin:1,swV3p:1,swSelf:1};
+  var KP=freshKey();
+  var KEY_LOG_HINT='If the key is still not trusted a minute after it was approved, read the last lines of /var/log/endpointops-app/system-maintenance.log on the server. It names why the server refused.';
 
-  function chosen(){return STEPS.filter(function(s){return W.picks[s.id];});}
+  function freshKey(){return {state:'idle',sig:null,insp:null,ok:false,repl:false,busy:false,req:null,msg:null};}
+  function trustedFps(){return (READY.data&&READY.data.TrustedPolicyKeyFingerprints)||[];}
+  function fpList(list){return list.map(function(f){return '<li><code class="swFp">'+esc(f)+'</code></li>';}).join('');}
+  function keyCheck(){
+    var det=core('detectConformSigner');
+    KP=freshKey();KP.state='checking';V.render();
+    Promise.resolve().then(function(){return typeof det==='function'?det():null;}).then(function(info){
+      if(!info)throw new Error('The Conform Signer was not found on this computer. Start it and choose Check the signer’s key again. If it is running, the address you opened Core at must match the Core URL shown in the signer.');
+      if(!info.certificatePem)throw new Error('The Conform Signer did not present its public certificate. Download the current signer in the previous step and start it, or use the signer’s own registration command, described under “Use the signer’s command instead” below.');
+      KP.sig=info;
+      return api.send('/api/admin/conform/trust-pin/inspect',{body:{KeyId:info.keyId,CertificatePem:info.certificatePem,SignerFingerprint:info.certificateSha256}});
+    }).then(function(r){KP.insp=r.body;KP.state='ready';},function(e){KP.state='failed';KP.msg={t:(e&&e.message)||'The key could not be checked.',c:'bad'};}).then(function(){V.render();});
+  }
+  function keyRequest(){
+    var i=KP.insp;
+    if(!i||KP.busy||!KP.ok||(i.NeedsReplace&&!KP.repl))return;
+    KP.busy=true;KP.msg=null;V.render();
+    api.send('/api/admin/conform/trust-pin/request',{
+      body:{KeyId:KP.sig.keyId,CertificatePem:KP.sig.certificatePem,ConfirmedFingerprint:i.Fingerprint,Confirmed:true,ReplaceExisting:!!(i.NeedsReplace&&KP.repl)},
+      stepUp:{action:'conform-policy-trust-pin',prompt:'Confirm trusting this signing key with your authenticator.\n\nEnter your current 6-digit code:'}
+    }).then(function(r){
+      KP.busy=false;
+      if(r.cancelled)KP.msg={t:'Cancelled. Nothing was requested.',c:''};
+      else{KP.req=r.body;KP.state=r.body&&r.body.Queued===false?'ready':'queued';READY.reload();}
+      V.render();
+    },function(e){KP.busy=false;KP.msg={t:'The server did not queue the request. '+((e&&e.message)||'Try again.'),c:'bad'};V.render();});
+  }
+  function keyCopy(){
+    var cmd=KP.req&&KP.req.ApproveCommand;if(!cmd)return;
+    var p;try{p=navigator.clipboard.writeText(cmd);}catch(e){p=Promise.reject(e);}
+    Promise.resolve(p).then(function(){api.say('Copied the approval command','good');},function(){api.say('Copy failed. Select the command and copy it by hand.','bad');});
+  }
+  function keyPanel(){
+    var out='',i=KP.insp,fps=trustedFps();
+    if(KP.msg)out+='<div class="shMsg '+esc(KP.msg.c||'')+'" role="'+(KP.msg.c==='bad'?'alert':'status')+'">'+esc(KP.msg.t)+'</div>';
+    if(!i)return out;
+    var trusted=fps.indexOf(i.Fingerprint)>=0;
+    out+='<div class="swKey"><div class="swKeyRow"><span>Key name</span><b>'+esc(i.KeyId)+'</b></div>'
+      +'<div class="swKeyRow"><span>Fingerprint (SHA-256)</span><code class="swFp" id="swFpShown">'+esc(i.Fingerprint)+'</code></div>'
+      +'<div class="swKeyRow"><span>Key</span><b>RSA '+esc(i.KeySize)+' bits, valid until '+esc(i.ValidUntil)+'</b></div></div>';
+    if(trusted)return out+'<div class="shMsg good" role="status">This key is trusted on this server.</div>';
+    if(KP.state==='queued'&&KP.req){
+      return out+'<div class="shMsg" role="status">Waiting for approval on the server. The request expires after 1 hour; if it does, ask again here.</div>'
+        +'<p class="opLead">A person with root access to this server must approve it. This is deliberate: it means nobody can add a signing key using only this web page. They run this command on the server console, check that the fingerprint it prints matches the one in the Conform Signer, and type APPROVE.</p>'
+        +'<pre class="swCode" id="swCmd">'+esc(KP.req.ApproveCommand||'')+'</pre>'
+        +'<p class="mut">Replace the placeholder with their console username. If this server has more than one admin, the approver must be someone other than you.</p>'
+        +K.acts(btn('Copy command','sw:keycopy','')+btn('Check trust','sw:readycheck','pri'))
+        +'<p class="mut">'+esc(KEY_LOG_HINT)+'</p>';
+    }
+    if(i.NeedsReplace){
+      out+='<div class="shMsg bad" role="alert">A different signing key is already trusted on this server. Policies signed with it stop being accepted if you replace it. Only continue if you changed keys on purpose.</div>'
+        +'<ul class="swList">'+fpList(i.Existing||[])+'</ul>'
+        +'<label class="swCheck"><input type="checkbox" id="swRepl"'+(KP.repl?' checked':'')+'> Replace the key above with this one</label>';
+    }
+    out+='<label class="swCheck"><input type="checkbox" id="swFpOk"'+(KP.ok?' checked':'')+'> This fingerprint matches the one shown in the Conform Signer</label>';
+    var ready=KP.ok&&(!i.NeedsReplace||KP.repl)&&!KP.busy;
+    return out+K.acts(btn(KP.busy?'Asking…':'Ask the server to trust this key','sw:keytrust','pri',!ready))
+      +'<p class="mut">You will be asked for your authenticator code. The server then waits for a person with root access to approve it.</p>';
+  }
+
+  function offered(){return STEPS.filter(function(s){return !s.when||s.when();});}
+  function chosen(){return offered().filter(function(s){return W.picks[s.id];});}
   function btn(label,act,cls,dis){return '<button type="button" class="btn2'+(cls?' '+cls:'')+'" data-act="'+esc(act)+'"'+(dis?' disabled':'')+'>'+esc(label)+'</button>';}
   function msgHtml(id){var m=W.msg[id];return m?'<div class="shMsg '+esc(m.c||'')+'" role="'+(m.c==='bad'?'alert':'status')+'">'+esc(m.t)+'</div>':'';}
   function compOf(step){
@@ -31267,6 +31273,12 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     return K.field(label,'<input id="'+id+'" type="'+type+'" autocomplete="'+(type==='password'?'new-password':'off')+'" spellcheck="false" value="'+(type==='password'?'':esc(W.v[id]||''))+'" placeholder="'+esc(ph||'')+'">',help);
   }
 
+  function enrolUrl(){
+    var u=String(cfgVal('AgentApi.ServerUrl')||'').trim(),f=core('defaultServerUrl');
+    if(!u&&typeof f==='function'){try{u=String(f()||'').trim();}catch(e){u='';}}
+    return u.replace(/\/$/,'');
+  }
+
   function startSigner(){
     var det=core('detectConformSigner');
     if(typeof det!=='function'){SG.state='offline';return;}
@@ -31275,7 +31287,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   }
 
   function pickBody(){
-    var rows=STEPS.map(function(s){
+    var rows=offered().map(function(s){
       return '<label class="swPick"><input type="checkbox" data-sw="tick" data-id="'+s.id+'"'+(W.picks[s.id]?' checked':'')+'><span class="swPickTx"><b>'+esc(s.ask)+'?</b><small>'+esc(s.why)+'</small></span>'+statusChip(s)+'</label>';
     }).join('');
     return '<p class="opLead">Tick what you want to set up now. Each one takes a minute or two, and you can skip any step as you go.</p><div class="swPicks">'+rows+'</div>';
@@ -31303,12 +31315,13 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       if(READY.state==='idle')READY.ensure();
       var n=READY.data&&READY.data.TrustedPolicyKeyCount;
       var line=READY.state==='failed'?'Could not read the trust status: '+READY.error:n>0?n+(n===1?' key is':' keys are')+' trusted on this server.':READY.state==='ok'?'No signing key is trusted yet.':'Checking…';
-      return h+'<p class="opLead">Core only accepts policies signed with a key you have trusted.</p>'
-        +'<ol class="swList"><li>Open the Conform Signer on your computer. On first run it creates your signing key, which stays on that computer.</li>'
-        +'<li>The signer then shows a command that registers its public key. Run that command once on this server’s console.</li>'
-        +'<li>Come back here and check.</li></ol>'
-        +K.acts(btn('Check trust','sw:readycheck','pri'))
-        +'<div class="shMsg '+(n>0?'good':READY.state==='failed'?'bad':'')+'" role="status">'+esc(line)+'</div>';
+      return h+'<p class="opLead">Core only accepts policies signed with a key you have trusted. Open the Conform Signer on your computer first; on first run it creates your signing key, which stays on that computer.</p>'
+        +K.acts(btn(KP.state==='checking'?'Checking…':KP.insp?'Check key again':'Check the signer’s key','sw:keycheck',KP.insp?'':'pri',KP.state==='checking')+btn('Check trust','sw:readycheck',''))
+        +'<div class="shMsg '+(n>0?'good':READY.state==='failed'?'bad':'')+'" role="status">'+esc(line)+'</div>'
+        +keyPanel()
+        +'<details class="swMore"><summary>Use the signer’s command instead</summary><ol class="swList"><li>In the Conform Signer, choose Server registration command.</li>'
+        +'<li>Run that command once on this server’s console, as root.</li>'
+        +'<li>Come back here and choose Check trust.</li></ol></details>';
     }
     if(s.id==='nvd'){
       if(VULN.state==='idle')VULN.ensure();
@@ -31318,12 +31331,50 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
         +K.acts(btn(W.busy?'Saving…':'Save key securely','sw:nvd','pri',W.busy))
         +'<div class="shMsg '+(on?'good':'')+'" role="status">'+esc(on?'An NVD API key is saved on this server.':VULN.state==='ok'?'No NVD API key is saved yet.':'Checking…')+'</div>'+msgHtml('nvd');
     }
+    if(s.id==='company'){
+      W.v.swCo=W.v.swCo!==undefined?W.v.swCo:(cfgVal('Branding.ClientName')||'');
+      var hasLogo=!!(cfgVal('Branding.LogoPath')||cfgVal('Branding.LogoFileName'));
+      return h+'<p class="opLead">Your company name is shown in Core, in reports and in prompts on endpoints. A logo is optional and never appears on the sign-in page.</p>'
+        +swField('Company name','swCo','text','Acme IT')
+        +K.field('Logo (optional)','<input id="swLogo" type="file" accept="image/png,image/jpeg,image/gif">','PNG, JPEG or GIF.')
+        +'<p class="mut" id="swLogoNote">'+esc(W.file?'Chosen logo: '+W.file.name:hasLogo?'A logo is saved. Choose a file to replace it.':'No logo yet.')+'</p>'
+        +K.acts(btn(W.busy?'Saving…':'Save and check','sw:company','pri',W.busy))+msgHtml('company');
+    }
+    if(s.id==='scan'){
+      if(VULN.state==='idle')VULN.ensure();
+      var vd=VULN.data||{};
+      W.v.swVLM=W.v.swVLM!==undefined?W.v.swVLM:(cfgVal('VulnerabilityScanning.Enabled')===true);
+      W.v.swVWin=W.v.swVWin!==undefined?W.v.swVWin:(cfgVal('VulnerabilityScanning.WindowsEnabled')===true);
+      W.v.swV3p=W.v.swV3p!==undefined?W.v.swV3p:(cfgVal('VulnerabilityScanning.ThirdPartyWindowsApps.Enabled')===true);
+      return h+'<p class="opLead">A daily scan matches the software installed on your endpoints against free public vulnerability lists. Findings appear on the Vulnerabilities page. You can change any of this later in Settings.</p>'
+        +'<label class="swCheck"><input type="checkbox" id="swVLM"'+(W.v.swVLM?' checked':'')+'> Linux and macOS, using OSV.dev (free, no account)</label>'
+        +'<label class="swCheck"><input type="checkbox" id="swVWin"'+(W.v.swVWin?' checked':'')+'> Windows itself, using Microsoft’s security update catalogue (free, no account, Standard mode only)</label>'
+        +'<label class="swCheck"><input type="checkbox" id="swV3p"'+(W.v.swV3p?' checked':'')+'> Third-party Windows apps, using the NVD (needs a free API key, added in the Vulnerability data step)</label>'
+        +K.acts(btn(W.busy?'Saving…':'Save and check','sw:scan','pri',W.busy))+msgHtml('scan')
+        +(VULN.state==='ok'&&!W.msg.scan?'<div class="shMsg" role="status">Now: Linux and macOS '+(vd.linuxMacEnabled?'on':'off')+', Windows '+(vd.windowsEnabled?'on':'off')+', third-party apps '+(vd.thirdPartyEnabled?'on':'off')+'.</div>':'');
+    }
+    if(s.id==='deploy'){
+      W.v.swPlat=W.v.swPlat||'windows';
+      W.v.swSelf=W.v.swSelf!==undefined?W.v.swSelf:(cfgVal('WebServer.TlsMode')==='selfsigned'&&cfgVal('WebServer.TlsEnabled')!==false);
+      var plats=[['windows','Windows'],['linux','Linux'],['macos','macOS']].map(function(p){return '<option value="'+p[0]+'"'+(W.v.swPlat===p[0]?' selected':'')+'>'+p[1]+'</option>';}).join('');
+      return h+'<p class="opLead">Generate a one-use enrolment package for a pilot computer. It is valid for 24 hours and downloads to this browser. Run it on the test computer, then check here that it enrolled.</p>'
+        +'<p class="mut">Enrolling toward: '+esc(enrolUrl()||'no address set yet')+'</p>'
+        +K.field('Platform','<select id="swPlat">'+plats+'</select>')
+        +'<label class="swCheck"><input type="checkbox" id="swSelf"'+(W.v.swSelf?' checked':'')+'> Allow a self-signed certificate (test or lab servers only; leave off when this server has a trusted or Let’s Encrypt certificate)</label>'
+        +K.acts(btn(W.busy?'Working…':'Generate and download','sw:deploy','pri',W.busy)+btn('Check enrolment','sw:enrolcheck','',W.busy))+msgHtml('deploy');
+    }
     if(s.id==='packages'){
       var c=compOf(s);
+      W.v.swCUrl=W.v.swCUrl!==undefined?W.v.swCUrl:'https://127.0.0.1:8443';
+      W.v.swCSite=W.v.swCSite!==undefined?W.v.swCSite:'Home';
       return h+'<p class="opLead">Package sources and the proxy/cache have their own setup, because a cache node can live on this server or on another one.</p>'
         +(c?'<div class="shMsg '+(c.Colour==='green'?'good':c.Colour==='red'?'bad':'')+'" role="status">'+esc(c.Colour==='green'?'Working.':c.Headline)+'</div>':'')
-        +K.acts(btn('Open proxy and cache setup','sw:cache','pri'))
-        +'<p class="mut">This closes the wizard. Reopen it from Core Status to carry on.</p>';
+        +'<p class="opLead">To install a cache on this server now, enter this server’s root password. It is used once, over SSH to this same machine, and never stored.</p>'
+        +swField('Node URL','swCUrl','text','https://127.0.0.1:8443','Keep 127.0.0.1 unless this server can reach itself under another name.')
+        +swField('Site name','swCSite','text','Home')
+        +swField('This server’s root password','swCPw','password','')
+        +K.acts(btn(W.busy?'Installing…':'Install and test','sw:cachelocal','pri',W.busy)+btn('Open proxy and cache setup','sw:cache',''))+msgHtml('packages')
+        +'<p class="mut">To use a separate cache server instead, open the proxy and cache setup. That closes the wizard; reopen it from Core Status to carry on.</p>';
     }
     if(s.id==='backup'){
       W.v.swBk=W.v.swBk!==undefined?W.v.swBk:(cfgVal('Backup.ScheduledBackupEnabled')===true);
@@ -31362,13 +31413,14 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
 
   function open(step){
     var picks={};STEPS.forEach(function(s){picks[s.id]=true;});
-    W={phase:'pick',picks:picks,i:0,v:{},msg:{},busy:false};
+    W={phase:'pick',picks:picks,i:0,v:{},msg:{},busy:false,file:null};
     CS.res.ensure();
     if(step&&picks[step]){
       picks={};STEPS.forEach(function(s){picks[s.id]=s.id===step;});
       W.picks=picks;W.phase='run';
     }
     SG.state='idle';
+    KP=freshKey();
     V.act('open:setupwiz=1');
   }
 
@@ -31384,6 +31436,9 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
         else{CS.res.reload().then(function(){W.phase='summary';V.render();});}
         return;
       case 'recheck':startSigner();V.render();return;
+      case 'keycheck':keyCheck();return;
+      case 'keytrust':keyRequest();return;
+      case 'keycopy':keyCopy();return;
       case 'readycheck':READY.reload().then(function(){CS.res.reload();V.render();});return;
       case 'cache':V.act('close:1');V.nav('updateproxycache');return;
       case 'status':V.act('close:1');V.nav('corestatus');return;
@@ -31400,6 +31455,81 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
           .then(function(r){if(r&&r.cancelled)throw new Error('Cancelled.');W.v.swKey='';return api.send('/api/admin/licensing/test-connection');})
           .then(function(r){if(r&&r.cancelled)throw new Error('Cancelled.');var b=r.body||{};CS.res.reload();settle('licence',true,'Connected. Licence '+(b.status||'active')+(b.tier?' · '+b.tier:'')+'.');},
             function(e){settle('licence',false,(e&&e.message)||'The test failed.');});
+        return;
+      }
+      case 'company':{
+        var nm=String(W.v.swCo||'').trim(),lf=W.file;
+        if(!nm){W.msg.company={t:'Enter your company name first, or skip this step.',c:'bad'};V.render();return;}
+        var okTypes=cfgVal('Branding.AllowedLogoTypes')||['image/png','image/jpeg','image/gif'],maxB=Number(cfgVal('Branding.MaxLogoBytes')||262144);
+        if(lf&&okTypes.indexOf(lf.type)<0){W.msg.company={t:'That file type is not supported ('+(lf.type||'unknown')+'). Choose a PNG, JPEG or GIF image.',c:'bad'};V.render();return;}
+        if(lf&&lf.size>maxB){W.msg.company={t:'The logo is '+Math.round(lf.size/1024)+' KB and the limit is '+Math.round(maxB/1024)+' KB. Choose a smaller image.',c:'bad'};V.render();return;}
+        var hl=core('handleLogoFile'),ul=core('uploadLogoToServer');
+        if(lf&&(typeof hl!=='function'||typeof ul!=='function')){W.msg.company={t:'The logo upload is unavailable. Reload the page and try again, or add the logo later in Settings under Branding.',c:'bad'};V.render();return;}
+        W.busy=true;W.msg.company={t:'Saving…',c:''};V.render();
+        var pc2=Promise.resolve();
+        if(lf)pc2=Promise.resolve(hl(lf)).then(function(){return ul();}).then(function(){
+          if(!cfgVal('Branding.LogoPath'))throw new Error('The logo was not stored on the server. Try a smaller image, or add it later in Settings under Branding.');
+        });
+        pc2.then(function(){return saveSettings([['Branding.ClientName',nm]]);}).then(function(){
+          W.file=null;CS.res.reload();settle('company',true,'Saved. Core now shows “'+nm+'”'+(lf?' with your logo':'')+'.');
+        },function(e){settle('company',false,'Saving failed: '+((e&&e.message)||'unknown error')+'. Check the details and try again.');});
+        return;
+      }
+      case 'scan':{
+        W.busy=true;W.msg.scan={t:'Saving…',c:''};V.render();
+        saveSettings([['VulnerabilityScanning.Enabled',!!W.v.swVLM],['VulnerabilityScanning.WindowsEnabled',!!W.v.swVWin],['VulnerabilityScanning.ThirdPartyWindowsApps.Enabled',!!W.v.swV3p]])
+          .then(function(){return api.get('/api/admin/vulnerability-scanning/status');})
+          .then(function(d){
+            VULN.reload();CS.res.reload();
+            var on=[];if(d.linuxMacEnabled)on.push('Linux and macOS');if(d.windowsEnabled)on.push('Windows');if(d.thirdPartyEnabled)on.push('third-party apps');
+            if(d.thirdPartyEnabled&&!d.nvdKeyConfigured)settle('scan',true,'Saved. Third-party app scanning is on, but no NVD API key is stored, so it will download at the slow public rate. Add the key in the Vulnerability data step.');
+            else settle('scan',true,on.length?'Saved. Scanning is on for: '+on.join(', ')+'.':'Saved. Vulnerability scanning is off.');
+          },function(e){settle('scan',false,'Saving failed: '+((e&&e.message)||'unknown error')+'. Check the details and try again.');});
+        return;
+      }
+      case 'deploy':{
+        var du=enrolUrl();
+        if(!du||du.indexOf('<server>')>=0){W.msg.deploy={t:'Core does not know the address endpoints should use. Open Deploy agents, enter the server URL there, then come back to this step.',c:'bad'};V.render();return;}
+        W.busy=true;W.msg.deploy={t:'Generating…',c:''};V.render();
+        api.send('/api/admin/standard/enrollment-package',{raw:true,body:{os:W.v.swPlat||'windows','method':'package',group:'Pilot',serverUrl:du,expiresHours:24,maxUses:1,allowSelfSignedCertificate:!!W.v.swSelf,expectedHostnames:[],expectedMachineGuids:[]}}).then(function(r){
+          if(r.cancelled)throw new Error('Cancelled.');
+          var cd=r.response.headers.get('Content-Disposition')||'',m=/filename=([^;]+)/i.exec(cd),name=m?m[1].replace(/"/g,''):'EndpointOps-Standard-'+(W.v.swPlat||'windows')+'-enrollment.zip',dl=core('downloadBlobAs');
+          return r.response.blob().then(function(b){if(typeof dl==='function')dl(b,name);return name;});
+        }).then(function(name){settle('deploy',true,'Downloaded '+name+'. It works once and expires in 24 hours. Run it on a test computer, then choose Check enrolment.');},
+          function(e){settle('deploy',false,'The package could not be generated: '+((e&&e.message)||'unknown error')+'. Check the server URL and try again.');});
+        return;
+      }
+      case 'enrolcheck':{
+        W.busy=true;W.msg.deploy={t:'Checking…',c:''};V.render();
+        api.get('/api/admin/standard/status').then(function(d){
+          var n=Array.isArray(d.Endpoints)?d.Endpoints.length:0;
+          settle('deploy',n>0,n>0?n+(n===1?' endpoint has':' endpoints have')+' enrolled.':'No endpoint has enrolled yet. Run the package on the test computer, wait a minute, then check again.');
+          if(n===0){W.msg.deploy.c='';V.render();}
+        },function(e){settle('deploy',false,'The enrolment status could not be read: '+((e&&e.message)||'unknown error')+'. Try again in a moment.');});
+        return;
+      }
+      case 'cachelocal':{
+        var cu=String(W.v.swCUrl||'').trim(),pw=String(W.v.swCPw||'');
+        if(!cu){W.msg.packages={t:'Enter the node URL first.',c:'bad'};V.render();return;}
+        if(!pw){W.msg.packages={t:'Enter this server’s root password, or use the separate proxy and cache setup instead.',c:'bad'};V.render();return;}
+        W.busy=true;W.msg.packages={t:'Registering the node…',c:''};V.render();
+        api.send('/api/admin/proxy-cache/node',{stepUp:{action:'proxy-cache-node-ssh-provision',prompt:'Confirm setting up the local proxy/cache node with your authenticator.\n\nEnter your current 6-digit code:'},
+          body:{name:'Local',url:cu,site:String(W.v.swCSite||'').trim()||'Home',priority:20,mirrorAllowedDomains:'',remoteProvision:{host:'127.0.0.1',port:22,username:'root',authMethod:'password',credential:pw}}}).then(function(r){
+          W.v.swCPw='';
+          if(r.cancelled)throw new Error('Cancelled.');
+          var rp=r.body&&r.body.summary&&r.body.summary.remoteProvision,wait=core('awaitCacheNodeProvisionJob');
+          if(!rp||!rp.jobId)throw new Error('The node was registered but no install was started. Open the proxy and cache setup to finish it.');
+          if(typeof wait!=='function')throw new Error('The node was registered. Open the proxy and cache setup to follow the install.');
+          W.msg.packages={t:'Installing the cache node. This can take a few minutes.',c:''};V.render();
+          return wait(rp.jobId,function(st){W.msg.packages={t:st.message,c:''};V.render();});
+        }).then(function(job){
+          if(!job)throw new Error('The install has not reported back yet. It may still be running. Check the node in the proxy and cache setup before trying again.');
+          if(job.Status==='unknown')throw new Error('The install outcome is unknown: '+(job.Message||'no record of the job')+'. Check the node in the proxy and cache setup.');
+          if(job.Status!=='succeeded')throw new Error('The install failed: '+(job.Error||(job.Result&&job.Result.message)||'unknown error')+'. Check the root password and that SSH to this server is allowed.');
+          var reload=core('loadConfigFromServer');
+          return Promise.resolve(reload?reload():null).catch(function(){});
+        }).then(function(){CS.res.reload();settle('packages',true,'The cache node is installed and registered.');},
+          function(e){W.v.swCPw='';settle('packages',false,(e&&e.message)||'The install failed.');});
         return;
       }
       case 'nvd':{
@@ -31427,13 +31557,16 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   var pi=X.input,pc=X.change;
   X.input=function(e){
     var id=e.target.id||'';
-    if(W&&id.indexOf('sw')===0&&id!=='swBk'){W.v[id]=e.target.value;return;}
+    if(W&&id.indexOf('sw')===0&&!CHK[id]){W.v[id]=e.target.value;return;}
     if(pi)pi(e);
   };
   X.change=function(e){
     var t=e.target;
     if(W&&t.getAttribute&&t.getAttribute('data-sw')==='tick'){W.picks[t.getAttribute('data-id')]=t.checked;V.render();return;}
-    if(W&&t.id==='swBk'){W.v.swBk=t.checked;return;}
+    if(W&&t.id==='swLogo'){W.file=(t.files&&t.files[0])||null;var nt=document.getElementById('swLogoNote');if(nt)nt.textContent=W.file?'Chosen logo: '+W.file.name:'No logo chosen.';return;}
+    if(W&&CHK[t.id]){W.v[t.id]=t.checked;return;}
+    if(W&&t.id==='swFpOk'){KP.ok=t.checked;V.render();return;}
+    if(W&&t.id==='swRepl'){KP.repl=t.checked;V.render();return;}
     if(pc)pc(e);
   };
 
