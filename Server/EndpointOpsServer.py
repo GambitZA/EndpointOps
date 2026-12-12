@@ -56,7 +56,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.11"
+VERSION = "26.12.12"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -88,6 +88,8 @@ import endpointops_eol_data
 import endpointops_ad_reconcile
 import endpointops_discovery
 import endpointops_selfcheck
+import endpointops_corestatus
+import endpointops_hostmetrics
 import endpointops_rehearsal
 import endpointops_supportbundle
 import endpointops_fleet_reports
@@ -145,6 +147,7 @@ NAV_TAB_AUTHZ: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "updateproxycache": ("/api/admin/proxy-cache/list", ("admin",)),
     "security": ("/api/admin/local-users/list", ("admin",)),
     "licensing": ("/api/admin/licensing/test-connection", ("admin",)),
+    "corestatus": ("/api/admin/core-status", ("admin",)),
     "conformstatus": ("/api/admin/conform/policies", ("admin",)),
     "conformpolicies": ("/api/admin/conform/policies", ("admin",)),
     "standard": ("/api/config", ("admin",)),
@@ -1650,8 +1653,10 @@ def call_licensing_authority(config: Dict[str, Any], paths: Dict[str, Path], rou
     key is never expected/overwritten; this always wins."""
     la = licensing_authority_settings(config)
     url = la["url"]
-    if not la["license_id"] or not la["api_key"]:
-        raise ValueError("Conform.LicensingAuthority.LicenseId/ApiKey are not configured.")
+    if not la["license_id"]:
+        raise ValueError("No License ID is saved yet. Enter it on the Licensing Authority row under Conform, then test again.")
+    if not la["api_key"]:
+        raise ValueError("No API key is saved yet. Add the key on the API key row under Conform, then test again.")
     body = {**body, "CoreInstanceIdentifier": core_instance_identifier(paths)}
 
     parsed = urlparse(url)
@@ -10179,6 +10184,50 @@ def run_selfcheck(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str, A
     return endpointops_selfcheck.build_selfcheck(collect_selfcheck_facts(config, paths))
 
 
+HOST_SAMPLER = endpointops_hostmetrics.HostSampler()
+
+
+def run_core_metrics(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str, Any]:
+    out = HOST_SAMPLER.sample()
+    volumes: List[Dict[str, Any]] = []
+    seen: Dict[int, Dict[str, Any]] = {}
+    for label, target in (("data", paths["data_dir"]), ("logs", paths["log_dir"])):
+        try:
+            probe = Path(target)
+            while not probe.exists() and probe != probe.parent:
+                probe = probe.parent
+            dev = probe.stat().st_dev
+            if dev in seen:
+                seen[dev]["label"] += " and " + label
+                continue
+            usage = shutil.disk_usage(str(probe))
+            entry = {"label": label, "total": usage.total, "used": usage.total - usage.free}
+            seen[dev] = entry
+            volumes.append(entry)
+        except Exception as exc:
+            volumes.append({"label": label, "total": None, "used": None, "error": str(exc)[:160]})
+    out["volumes"] = volumes
+    out["generated_at"] = now_iso()
+    return out
+
+
+def run_core_status(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str, Any]:
+    try:
+        selfcheck = run_selfcheck(config, paths)
+    except Exception as exc:
+        log(paths, f"Core Status could not run the self-check: {exc}", "WARN")
+        selfcheck = None
+    try:
+        diagnostics = run_troubleshooter(config, paths, ["all"], False)
+    except Exception as exc:
+        log(paths, f"Core Status could not run the diagnostic checks: {exc}", "WARN")
+        diagnostics = None
+    read_errors: List[str] = []
+    lines = _read_tail_lines(paths["log_dir"] / "endpointops-webapp.log", 4000, read_errors)
+    events = endpointops_corestatus.recent_events(lines)
+    return endpointops_corestatus.build_core_status(selfcheck, diagnostics, events, "; ".join(read_errors)[:200])
+
+
 RESTORE_REHEARSAL_LOCK = threading.Lock()
 
 
@@ -13488,6 +13537,10 @@ def server_cert_pin_for_enrollment(config: Dict[str, Any], paths: Dict[str, Path
     tls = resolve_server_tls(config, paths, hosts)
     pin = tls.get("pin") or ""
     mode = tls.get("mode")
+    if pin and mode == "selfsigned" and tls_terminated_by_proxy(config):
+        # Agents complete TLS with the declared front end and never see this certificate, so pinning it would make
+        # every enrolled agent reject the proxy's chain.
+        return ""
     if mode == "selfsigned" and not pin:
         raise ValueError("TlsMode=selfsigned but the certificate pin could not be computed; refusing to mint an enrolment package that would disable TLS pinning.")
     if mode not in ("selfsigned", "off") and not pin:
@@ -17991,6 +18044,12 @@ def make_handler(mode: str, config_path: Path):
                     if domain_mode(cfg):
                         return self._json({"ok": True, "Available": False, "Reason": "Neighbour discovery is for Standard deployments; an Enterprise fleet compares with Active Directory instead."})
                     return self._json({"ok": True, "Available": True, **collect_unmanaged_devices(cfg, paths)})
+                if path == "/api/admin/core-metrics":
+                    self._require_admin(user)
+                    return self._json({"ok": True, **run_core_metrics(cfg, paths)})
+                if path == "/api/admin/core-status":
+                    self._require_admin(user)
+                    return self._json({"ok": True, **run_core_status(cfg, paths)})
                 if path == "/api/admin/selfcheck":
                     self._require_admin(user)
                     return self._json({"ok": True, **run_selfcheck(cfg, paths)})

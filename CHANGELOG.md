@@ -2,6 +2,20 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.12 - Core Status and a guided setup
+
+*12 December 2026*
+
+**Core Status.** A new **Core Status** page, under Command Center, shows whether each part of this server is working. Each component has a coloured pane: green when it is working, amber when it needs attention, red when it is broken, and grey when it has not been set up. Open a pane to see what is wrong in plain words and what to do about it, with a **Fix now** button where Core can help. The page also shows live CPU, memory, disk and network use for the server, and the latest warnings and errors from Core's own log.
+
+**Set up Core.** A new setup wizard walks you through the things that need a signed-in administrator: your licence, the Conform Signer download, your signing key, the NVD API key, the package cache, and backups. Every step is ticked to begin with. Untick what you want to skip, and test buttons confirm the licence and the signer work. It opens by itself once on a new server, and you can reopen it from Core Status at any time.
+
+**Clearer licence test.** When **Test connection** cannot run, it now says whether the License ID or the API key is missing, and where to add it.
+
+**Overview columns line up.** The two columns under the summary cards are now the same height.
+
+**Installer messages.** The installer and the licence timers now tell you to enter your License ID and API key under Conform, matching the built-in licensing address.
+
 ## v26.12.11 - One command to install, and no licensing address to enter
 
 *12 December 2026*

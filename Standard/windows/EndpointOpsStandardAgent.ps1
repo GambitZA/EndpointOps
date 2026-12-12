@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '26.12.11'
+$AgentVersion = '26.12.12'
 $UpdateSignatureAlgorithm = 'rsa-pkcs1v15-sha256'
 $UpdateSignatureCanonicalization = 'json-sort-keys-no-whitespace-v1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -6350,8 +6350,8 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCPEl5xIazZgD8X
-# eQc2hAdMWUXSeoHrc5yGrAxQbVQc1KCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAV/tkurkx6/CJG
+# ZycFXCk55MOsdo0thOZX6Nm5+wMIyaCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -6371,12 +6371,12 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIJ+8
-# WcD5FwD2s2MlL+FYW3gjWHLV8KJig3ZNJfrWzdvMMA0GCSqGSIb3DQEBAQUABIIB
-# ACEzLzJlzaYTIoT1zwZIApMmS4koihzRhqN6KDg1roW52bUV13T6c2Bhiubs9ABX
-# UP9M919zPx+rgEoq5L+kmGreubO0wLpBGtNN0AVxVYbyNLFw/+DqJBPNpa80g4Fc
-# r4yZZT6xblgYgATifuCzmKHIrbEBa3zpXfs7J2VAGhHiYj04fW4H6ipdr/MhWZ2E
-# f1XcSMuF38wWDfWsEimYtpdLh+Bjh0FF/3dZ3ckPqV4opWznVJHyXdIlRw6/wU/Z
-# pVcirUH7xbfkOsO2F6jltprzgQ7RqoWNuK7sObnszAwHchCX2c043j/nCmCyTw7b
-# qxY8qY7xe0V/OcJRgxBwLJU=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIBTg
+# DRZ+OzhkdbOFr6eEG34zRJZ7mjzfjTE0/Xxn9zDpMA0GCSqGSIb3DQEBAQUABIIB
+# AFdRoYyhzLDID6OZQadUhUJfc5nHNO+in0SuGJ1NOrH5aaZf1BqbSBXRSzzQFujr
+# LPFsTy6ajgh+LfmdrRdIZuFsWOgjmy3+nWQVexgoKwM0WXjhYYxZ/LHnA5puguM4
+# WRT4YMDGass+xX5cnU1rq+9roUcrUJVc+Y4Un37N0G4vnyvV/y197aCp4vGSJVer
+# Y4BM/8IFICS/dt8pPaF2Md0PQicG99iCvqk4ZNgo1r9IcveCiGEKtcYNbJfwapci
+# Y3yclmNsw3y7iNP0nLvaRBHkRG5ucjisLoADxyP6y9HKnSKuIg37L908TiW123pg
+# NJuQ5rl6ylvtvELioM5/XhY=
 # SIG # End signature block

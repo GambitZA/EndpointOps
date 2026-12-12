@@ -2392,6 +2392,42 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] #dvModal .shFoot .sp{flex:1 1 auto;}
 :root[data-skin="bridge"] .cpMx th,:root[data-skin="bridge"] .cpMx td{padding:6px 8px;}
 :root[data-skin="bridge"] .plSteps span{color:var(--muted);}
+:root[data-skin="bridge"] .csGrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px;}
+:root[data-skin="bridge"] .csPane{all:unset; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; min-height:128px; padding:14px 16px; border:1px solid var(--line); border-left-width:4px; border-radius:var(--card-radius,10px); background:var(--surface); color:var(--text); cursor:pointer;}
+:root[data-skin="bridge"] .csPane:hover{background:var(--soft,rgba(128,128,128,.09));}
+:root[data-skin="bridge"] .csPane:focus-visible{outline:2px solid var(--ring); outline-offset:2px;}
+:root[data-skin="bridge"] .csPane.cs-green{border-left-color:var(--good);}
+:root[data-skin="bridge"] .csPane.cs-amber{border-left-color:var(--warn);}
+:root[data-skin="bridge"] .csPane.cs-red{border-left-color:var(--bad);}
+:root[data-skin="bridge"] .csPane.cs-grey{border-left-color:var(--faint);}
+:root[data-skin="bridge"] .csTop{display:flex; align-items:center; gap:8px;}
+:root[data-skin="bridge"] .csShape{width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; flex:none; background:var(--soft2,rgba(128,128,128,.14));}
+:root[data-skin="bridge"] .cs-green .csShape,:root[data-skin="bridge"] .cs-green .csState{color:var(--good);}
+:root[data-skin="bridge"] .cs-amber .csShape,:root[data-skin="bridge"] .cs-amber .csState{color:var(--warn);}
+:root[data-skin="bridge"] .cs-red .csShape,:root[data-skin="bridge"] .cs-red .csState{color:var(--bad);}
+:root[data-skin="bridge"] .cs-grey .csShape,:root[data-skin="bridge"] .cs-grey .csState{color:var(--faint);}
+:root[data-skin="bridge"] .csName{font-weight:600; font-size:14px;}
+:root[data-skin="bridge"] .csState{font-size:12px; font-weight:600;}
+:root[data-skin="bridge"] .csHead{font-size:12px; color:var(--muted); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;}
+:root[data-skin="bridge"] .csItems{display:flex; flex-direction:column; gap:10px; margin:8px 0;}
+:root[data-skin="bridge"] .csItem{display:flex; gap:12px; font-size:13px; line-height:1.45;}
+:root[data-skin="bridge"] .csItemSt{flex:none; width:96px;}
+:root[data-skin="bridge"] .csItemTx{min-width:0; overflow-wrap:anywhere;}
+:root[data-skin="bridge"] .csNext{margin-top:4px;}
+:root[data-skin="bridge"] .csMore{margin-top:10px;}
+:root[data-skin="bridge"] .csMore summary{cursor:pointer; font-size:12px; color:var(--muted); margin-bottom:6px;}
+:root[data-skin="bridge"] .csLive{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:0 0 14px;}
+:root[data-skin="bridge"] .csLive .shMsg{grid-column:1 / -1;}
+:root[data-skin="bridge"] .csTile{display:flex; flex-direction:column; gap:2px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--card-radius,10px); background:var(--surface); min-height:104px;}
+:root[data-skin="bridge"] .csTile .shStatS{overflow-wrap:anywhere;}
+:root[data-skin="bridge"] .csSpark{width:100%; height:28px; margin-top:auto;}
+:root[data-skin="bridge"] .csSpark polyline{fill:none; stroke:var(--accent); stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke;}
+:root[data-skin="bridge"] .csEvent{display:flex; gap:12px; align-items:baseline; padding:8px calc(var(--padc) + 2px); border-top:1px solid var(--line); font-size:13px;}
+:root[data-skin="bridge"] .csEvLvl{flex:none; width:70px;}
+:root[data-skin="bridge"] .csEvTx{flex:1; min-width:0; overflow-wrap:anywhere;}
+:root[data-skin="bridge"] .csEvWhen{flex:none; font-size:12px; white-space:nowrap;}
+:root[data-skin="bridge"] .csNone{padding:0 calc(var(--padc) + 2px) 10px; margin:0;}
+:root[data-skin="bridge"] .csGrid + .shGrp{margin-top:14px;}
 :root[data-skin="bridge"] .dvCrumbs{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:-8px 0 12px; font-size:12px; color:var(--muted);}
 :root[data-skin="bridge"] .dvCrumbs ol{list-style:none; display:flex; flex-wrap:wrap; align-items:center; margin:0; padding:0;}
 :root[data-skin="bridge"] .dvCrumbs li+li::before{content:">"; margin:0 7px; color:var(--muted); opacity:.7;}
@@ -2814,7 +2850,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .opFs{margin-top:12px;}
 :root[data-skin="bridge"] .opSince ul{margin:6px 0 0 18px; padding:0;}
 :root[data-skin="bridge"] .flMv{display:inline-flex; gap:2px; margin-left:8px;}
-:root[data-skin="bridge"] body[data-dv=home] .shCols .shGrp{margin-bottom:12px;}
+:root[data-skin="bridge"] body[data-dv=home] .shCols{align-items:stretch;}
+:root[data-skin="bridge"] body[data-dv=home] .shCols > div{display:flex; flex-direction:column; gap:12px;}
+:root[data-skin="bridge"] body[data-dv=home] .shCols > div > .shGrp{flex:1 1 auto; margin-bottom:0;}
 @media(max-width:900px){:root[data-skin="bridge"] body[data-dv=home] .shStats{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:480px){:root[data-skin="bridge"] body[data-dv=home] .shStats{gap:8px;}
 :root[data-skin="bridge"] .shStatV{font-size:22px;}}
@@ -3121,6 +3159,19 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .suW{margin-top:2px;}
 :root[data-skin="bridge"] .suA{display:flex; gap:var(--sp-2); flex-wrap:wrap; flex:0 0 auto;}
 :root[data-skin="bridge"] .suCard .btn2{white-space:nowrap; flex:none;}
+:root[data-skin="bridge"] .swPicks{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-lg,10px); overflow:hidden; margin:8px 0;}
+:root[data-skin="bridge"] .swPick{display:flex; align-items:center; gap:12px; padding:10px 14px; border-top:1px solid var(--line); cursor:pointer;}
+:root[data-skin="bridge"] .swPick:first-child{border-top:0;}
+:root[data-skin="bridge"] .swPick:hover{background:var(--soft,rgba(128,128,128,.09));}
+:root[data-skin="bridge"] .swPick input{flex:none; width:16px; height:16px;}
+:root[data-skin="bridge"] .swPickTx{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; font-size:13px;}
+:root[data-skin="bridge"] .swPickTx small{color:var(--muted); font-size:12px;}
+:root[data-skin="bridge"] .swH{display:flex; align-items:center; gap:10px; margin:0 0 6px; font-size:16px;}
+:root[data-skin="bridge"] .swList{margin:6px 0 10px 20px; padding:0; font-size:13px; line-height:1.5;}
+:root[data-skin="bridge"] .swCheck{display:flex; align-items:center; gap:8px; font-size:13px; margin:6px 0 10px;}
+:root[data-skin="bridge"] .swSums{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-lg,10px); overflow:hidden; margin:8px 0;}
+:root[data-skin="bridge"] .swSum{display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid var(--line); font-size:13px;}
+:root[data-skin="bridge"] .swSum:first-child{border-top:0;}
 :root[data-skin="bridge"] .sevc{display:inline-flex; align-items:center; gap:var(--sp-1); font-size:var(--fs-1); font-weight:600; white-space:nowrap;}
 :root[data-skin="bridge"] .sevc .sevi{font-size:var(--fs-1); line-height:1;}
 :root[data-skin="bridge"] .sevc-critical{color:var(--bad);}
@@ -3562,7 +3613,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 <header class="topbar">
   <button id="sidebarToggle" class="iconBtn" type="button" title="Collapse navigation" aria-label="Collapse navigation">☰</button>
   <div class="brandMark" aria-hidden="true"><img src="/favicon.png" alt="" /></div>
-  <div class="topTitle"><h1>EndpointOps Core</h1><p class="sub">You define the box. EndpointOps keeps everything in it</p><span class="hidden" id="topBuild">Build 26.12.11</span></div>
+  <div class="topTitle"><h1>EndpointOps Core</h1><p class="sub">You define the box. EndpointOps keeps everything in it</p><span class="hidden" id="topBuild">Build 26.12.12</span></div>
   <div class="globalSearch"><input id="globalSearch" type="search" placeholder="Search pages, settings, endpoints, commands…" autocomplete="off" maxlength="200" /><span class="navKbdHint" aria-hidden="true">Ctrl K</span><div id="globalSearchResults" class="globalSearchResults hidden"></div></div>
   <div class="topStatus"><span class="topDock">
     <span class="popoverWrap"><button id="wizardLauncher" class="iconBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="wizardMenu" title="Guided setup wizards" aria-label="Guided setup wizards">✦</button><div id="wizardMenu" class="euPopover hidden" role="menu" aria-labelledby="wizardLauncher"></div></span>
@@ -3587,6 +3638,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
         <div class="navGroupButtons">
           <button class="active" data-icon="home" data-tab="home" title="Home" aria-label="Home">Home</button>
           <button data-icon="alert" data-tab="attention" title="Needs Attention" aria-label="Needs Attention">Needs Attention<span class="navBadge hidden" id="navAttentionBadge">0</span></button>
+          <button data-icon="server" data-tab="corestatus" title="Core Status" aria-label="Core Status">Core Status</button>
         </div>
       </div>
       <div class="navGroupBox">
@@ -3803,6 +3855,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 
       <section class="card tab hidden" data-tabpanel="settingshub"><div class="euGrid"></div></section>
       <section class="card tab hidden" data-tabpanel="helphub"><div class="euGrid"></div></section>
+      <section class="card tab hidden" data-tabpanel="corestatus"><div class="euGrid"></div></section>
       <section class="card tab hidden" data-tabpanel="attention">
 <div class="euGrid">
         <div class="paneHeader"><h2>Needs Attention</h2></div>
@@ -7588,6 +7641,20 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
         <pre class="docText"># EndpointOps changelog
 
 What changed in each release, newest first. Earlier releases are not listed.
+
+## v26.12.12 - Core Status and a guided setup
+
+*12 December 2026*
+
+**Core Status.** A new **Core Status** page, under Command Center, shows whether each part of this server is working. Each component has a coloured pane: green when it is working, amber when it needs attention, red when it is broken, and grey when it has not been set up. Open a pane to see what is wrong in plain words and what to do about it, with a **Fix now** button where Core can help. The page also shows live CPU, memory, disk and network use for the server, and the latest warnings and errors from Core's own log.
+
+**Set up Core.** A new setup wizard walks you through the things that need a signed-in administrator: your licence, the Conform Signer download, your signing key, the NVD API key, the package cache, and backups. Every step is ticked to begin with. Untick what you want to skip, and test buttons confirm the licence and the signer work. It opens by itself once on a new server, and you can reopen it from Core Status at any time.
+
+**Clearer licence test.** When **Test connection** cannot run, it now says whether the License ID or the API key is missing, and where to add it.
+
+**Overview columns line up.** The two columns under the summary cards are now the same height.
+
+**Installer messages.** The installer and the licence timers now tell you to enter your License ID and API key under Conform, matching the built-in licensing address.
 
 ## v26.12.11 - One command to install, and no licensing address to enter
 
@@ -18681,7 +18748,8 @@ const pageMeta={
  troubleshooting:['System & Maintenance','Troubleshooting','Searchable runbook for common operational issues.','Use this before shell-level troubleshooting.'],
  changelog:['System & Maintenance','Changelog','Version history and release notes.','Check after each update.'],
  settingshub:['System & Maintenance','Settings','Every setting in one place, grouped by what it does.','Search to jump straight to a setting.'],
- helphub:['System & Maintenance','Help & guides','Guides, troubleshooting and release notes in one place.','Use the search to find a topic.']
+ helphub:['System & Maintenance','Help & guides','Guides, troubleshooting and release notes in one place.','Use the search to find a topic.'],
+ corestatus:['Command Center','Core Status','Whether each part of this server is set up and working.','Open a coloured pane to see how to fix it.']
 };
 function scrollToWizardSection(id,focusId){
  const el=document.getElementById(id); if(!el) return;
@@ -21641,7 +21709,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   var V=window.__DV; if(!V) return;
   var X=V.X,esc=V.esc,D=V.D,EPS=V.EPS;
   /* ================= command palette ================= */
-  var PAGES=[['Overview','go:home'],['Needs attention','go:attention'],['Endpoints','go:endpoints'],['Deploy agents','go:deploy'],['Policies','go:conformpolicies'],['Compliance','go:compliance'],['Vulnerabilities','go:vulnerabilities'],['Settings','go:settingshub'],['Help & guides','go:helphub'],['Audit & activity','go:auditlogs'],['Tags','go:tagmanagement'],['WinGet apps','go:winget'],['Recovery keys','go:recoverykeys'],['Agent logs','go:agentlogs'],['Reports','go:reports']];
+  var PAGES=[['Overview','go:home'],['Needs attention','go:attention'],['Core Status','go:corestatus'],['Endpoints','go:endpoints'],['Deploy agents','go:deploy'],['Policies','go:conformpolicies'],['Compliance','go:compliance'],['Vulnerabilities','go:vulnerabilities'],['Settings','go:settingshub'],['Help & guides','go:helphub'],['Audit & activity','go:auditlogs'],['Tags','go:tagmanagement'],['WinGet apps','go:winget'],['Recovery keys','go:recoverykeys'],['Agent logs','go:agentlogs'],['Reports','go:reports']];
   var ACTIONS=[['Deploy an agent','go:deploy'],['Show failed and warning endpoints','filter:Failed/warning'],['Show offline endpoints','filter:Offline/stale'],['Toggle light / dark theme','theme:1'],['Refresh endpoints','refresh:1']];
   function palItems(q){
     var all=[];
@@ -23591,6 +23659,163 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       if(p&&p.some(function(q){var n=document.querySelector(q);return n&&n.contains(el);})){V.act('open:cpset='+ORDER[i]);return true;}}
     return false;
   });
+})();
+
+(function(){
+  var V=window.__DV; if(!V||!V.kit||!V.api||!V.res) return;
+  var K=V.kit,X=V.X,esc=V.esc;
+  X.titles.corestatus='Core Status';
+
+  var CS=V.res('cs.status',function(){return V.api.get('/api/admin/core-status');},30000);
+  var BUSY={};
+  var SHAPE={green:'✓',amber:'▲',red:'✖',grey:'○'};
+  var WORD={green:'Working',amber:'Needs attention',red:'Broken',grey:'Not set up'};
+  var ITEM_WORD={pass:'Pass',warn:'Warning',fail:'Fail',unknown:'Could not check',off:'Off',skip:'Not run'};
+  var WIZ={licence:'licence',signer:'keys',vulnerabilities:'nvd',packages:'packages',backup:'backup'};
+  var STEP_PAGE={access:'security',address:'system',licence:'licensing',signer:'conformpolicies',vulnerabilities:'system',packages:'updateproxycache',updates:'updateoptions',backup:'system',logs:'logforwarding'};
+
+  function btn(label,act,cls){return '<button type="button" class="btn2'+(cls?' '+cls:'')+'" data-act="'+esc(act)+'">'+esc(label)+'</button>';}
+  function comps(){return (CS.data&&CS.data.Components)||[];}
+  function find(id){return comps().filter(function(c){return c.Id===id;})[0]||null;}
+  function problems(c){return c.Items.filter(function(i){return i.Status==='fail'||i.Status==='warn'||i.Status==='unknown';});}
+
+  function pane(c){
+    return '<button type="button" class="csPane cs-'+esc(c.Colour)+'" data-act="open:cs='+esc(c.Id)+'">'
+      +'<span class="csTop"><span class="csShape" aria-hidden="true">'+SHAPE[c.Colour]+'</span><span class="csName">'+esc(c.Label)+'</span></span>'
+      +'<span class="csState">'+esc(WORD[c.Colour])+'</span>'
+      +'<span class="csHead">'+esc(c.Colour==='green'?c.Description:c.Headline)+'</span></button>';
+  }
+
+  function summary(d){
+    var n=d.Counts||{};
+    function card(label,value,tone){return '<div class="shStat"><span class="shStatL">'+esc(label)+'</span><span class="shStatV '+tone+'">'+value+'</span></div>';}
+    return K.stats(card('Working',n.green||0,n.green?'ok':'')+card('Needs attention',n.amber||0,n.amber?'warn':'')+card('Broken',n.red||0,n.red?'bad':'')+card('Not set up',n.grey||0,''));
+  }
+
+
+  var LIVE={state:'idle',error:'',hist:[],last:null};
+  var KEEP=60;
+  function bytes(n){
+    if(n==null)return '—';
+    var u=['B','KB','MB','GB','TB'],i=0,v=n;
+    while(v>=1024&&i<u.length-1){v/=1024;i++;}
+    return (i<2?Math.round(v):v.toFixed(1))+' '+u[i];
+  }
+  function pct(a,b){return b?Math.round(a*1000/b)/10:null;}
+  function spark(vals,max){
+    var pts=vals.filter(function(v){return v!=null;});
+    if(pts.length<2)return '<svg class="csSpark" viewBox="0 0 120 28" aria-hidden="true"></svg>';
+    var top=max||Math.max.apply(null,pts.concat([1])),step=120/(KEEP-1),off=KEEP-vals.length,line=[];
+    vals.forEach(function(v,i){if(v!=null)line.push(((i+off)*step).toFixed(1)+','+(27-Math.min(v,top)/top*26).toFixed(1));});
+    return '<svg class="csSpark" viewBox="0 0 120 28" aria-hidden="true"><polyline points="'+line.join(' ')+'"/></svg>';
+  }
+  function tile(label,value,sub,spk,tone){
+    return '<div class="csTile"><span class="shStatL">'+esc(label)+'</span><span class="shStatV '+(tone||'')+'">'+esc(value)+'</span><span class="shStatS">'+esc(sub||'')+'</span>'+(spk||'')+'</div>';
+  }
+  function tone(p){return p==null?'':p>=95?'bad':p>=85?'warn':'ok';}
+  function series(fn){return LIVE.hist.map(fn);}
+  function liveHtml(){
+    if(LIVE.state==='failed'&&!LIVE.last)return '<div class="shMsg bad" role="alert"><b>Live figures could not be read.</b> '+esc(LIVE.error)+' '+btn('Retry','cslive:retry','pri')+'</div>';
+    var d=LIVE.last;
+    if(!d)return '<div class="csLive"><div class="csTile"><span class="shStatL">Reading this server…</span></div></div>';
+    var mem=d.memory,memP=mem?pct(mem.used,mem.total):null,cpu=d.cpu_percent;
+    var vols=(d.volumes||[]).filter(function(v){return v.total;});
+    var worst=vols.reduce(function(a,v){var p=pct(v.used,v.total);return p>a?p:a;},0);
+    var diskSub=vols.length?vols.map(function(v){return v.label+' '+pct(v.used,v.total)+'% of '+bytes(v.total);}).join(' · '):'Not available on this server';
+    var net=series(function(h){return h.rx==null&&h.tx==null?null:(h.rx||0)+(h.tx||0);});
+    return '<div class="csLive" aria-live="off">'
+      +tile('CPU',cpu==null?'—':cpu+'%',d.load?'Load '+d.load.map(function(x){return x.toFixed(2);}).join(' / '):'Load not available',spark(series(function(h){return h.cpu;}),100),tone(cpu))
+      +tile('Memory',memP==null?'—':memP+'%',mem?bytes(mem.used)+' of '+bytes(mem.total)+(mem.swap_total?' · swap '+bytes(mem.swap_used):''):'Not available on this server',spark(series(function(h){return h.mem;}),100),tone(memP))
+      +tile('Disk',vols.length?worst+'%':'—',diskSub,'',tone(vols.length?worst:null))
+      +tile('Network','↓ '+bytes(d.net_rx_bytes_per_s)+'/s','↑ '+bytes(d.net_tx_bytes_per_s)+'/s',spark(net,0))
+      +(LIVE.state==='failed'?'<div class="shMsg warn" role="status">The last refresh failed: '+esc(LIVE.error)+'. These figures are from earlier.</div>':'')
+      +'</div>';
+  }
+  function paintLive(){
+    var host=document.getElementById('csLive');
+    if(host)host.innerHTML=liveHtml();
+  }
+  function pollLive(){
+    if(document.body.getAttribute('data-dv')!=='corestatus')return;
+    V.api.get('/api/admin/core-metrics').then(function(d){
+      LIVE.state='ok';LIVE.error='';LIVE.last=d;
+      var mem=d.memory;
+      LIVE.hist.push({cpu:d.cpu_percent,mem:mem?pct(mem.used,mem.total):null,rx:d.net_rx_bytes_per_s,tx:d.net_tx_bytes_per_s});
+      if(LIVE.hist.length>KEEP)LIVE.hist.shift();
+      paintLive();
+    },function(e){LIVE.state='failed';LIVE.error=(e&&e.message)||'No answer.';paintLive();});
+  }
+  T.interval(pollLive,2000);
+  X.acts.cslive=function(){LIVE.state='idle';LIVE.last=null;paintLive();pollLive();};
+
+
+  function when(stamp){
+    var d=new Date(stamp);
+    return isNaN(d.getTime())?String(stamp||''):d.toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  }
+  function eventsHtml(d){
+    var head='<div class="dvh">Recent events on this server</div>';
+    if(d.EventsError)return '<div class="dvc shGrp">'+head+'<div class="shMsg warn" role="status">The server log could not be fully read: '+esc(d.EventsError)+'. This is not the same as no events.</div></div>';
+    var ev=d.Events||[];
+    if(!ev.length)return '<div class="dvc shGrp">'+head+'<p class="mut csNone">No warnings or errors in the recent server log.</p></div>';
+    return '<div class="dvc shGrp">'+head+ev.map(function(e){
+      return '<div class="csEvent"><span class="shS '+(e.Level==='ERROR'?'bad':'warn')+' csEvLvl">'+(e.Level==='ERROR'?'Error':'Warning')+'</span>'
+        +'<span class="csEvTx">'+esc(e.Message)+(e.Count>1?' <span class="mut">(\u00D7'+e.Count+')</span>':'')+'</span>'
+        +'<span class="mut csEvWhen">'+esc(when(e.Last))+'</span></div>';
+    }).join('')+'</div>';
+  }
+
+  K.view('corestatus',function(){
+    return CS.view('Core Status',function(d){
+      var sub=d.Overall==='green'?'Every component Core can check is working.':d.Overall==='red'?'Something is broken. Open the red pane to see how to fix it.':'Something needs attention. Open the amber pane to see why.';
+      return K.page('Core Status',sub,'<div id="csLive">'+liveHtml()+'</div>'+summary(d)+'<div class="csGrid">'+(d.Components||[]).map(pane).join('')+'</div>'+eventsHtml(d),btn('Set up Core','swopen:','pri')+btn('Check again','res:cs.status',''));
+    });
+  });
+
+  T.interval(function(){
+    if(document.body.getAttribute('data-dv')!=='corestatus'||V.S&&V.S.modal)return;
+    CS.reload();
+  },30000);
+
+  function itemHtml(i){
+    var tone={pass:'ok',warn:'warn',fail:'bad',unknown:'warn',off:'off',skip:'off'}[i.Status]||'';
+    return '<div class="csItem"><span class="shS '+tone+' csItemSt">'+esc(ITEM_WORD[i.Status]||i.Status)+'</span><div class="csItemTx"><b>'+esc(i.Title)+'</b><div>'+esc(i.Cause)+'</div>'
+      +(i.Action&&i.Status!=='pass'?'<div class="csNext"><b>Next:</b> '+esc(i.Action)+'</div>':'')+'</div></div>';
+  }
+
+  function fixTarget(c){
+    var bad=problems(c);
+    for(var i=0;i<bad.length;i++)if(bad[i].Fix&&bad[i].Fix.Kind==='server')return bad[i];
+    return null;
+  }
+
+  K.modalKey('cs',function(id){
+    var c=find(id); if(!c)return '';
+    var bad=problems(c),rest=c.Items.filter(function(i){return bad.indexOf(i)<0;});
+    var body='<p class="opLead"><b>'+esc(WORD[c.Colour])+'.</b> '+esc(c.Colour==='green'?c.Description:c.Headline)+'</p>';
+    if(c.Colour==='grey')body+='<p class="opLead">This is not set up yet. '+esc(c.Description)+'</p>';
+    if(bad.length)body+='<div class="csItems">'+bad.map(itemHtml).join('')+'</div>';
+    if(rest.length)body+='<details class="csMore"><summary>'+rest.length+' other check'+(rest.length===1?'':'s')+'</summary><div class="csItems">'+rest.map(itemHtml).join('')+'</div></details>';
+    var fixable=c.Colour!=='green'&&(fixTarget(c)||c.Step);
+    var act=fixTarget(c)?btn(BUSY[c.Id]?'Fixing…':'Fix now','csfix:'+c.Id,'pri'):c.Step&&c.Colour!=='green'?btn(c.Colour==='grey'?'Set up now':'Fix now','csfix:'+c.Id,'pri'):'';
+    return K.modal(c.Label,body,K.footer('',(fixable?act:'')+btn('Check again','res:cs.status',''),'Close'));
+  });
+
+  X.acts.csfix=function(id){
+    var c=find(id); if(!c||BUSY[id])return;
+    var t=fixTarget(c);
+    if(t){
+      BUSY[id]=true;V.render();
+      V.api.run('Fix',function(){return V.api.send('/api/admin/troubleshooter/fix',{body:{ActionId:t.Fix.ActionId},stepUp:{action:'troubleshooter-fix-'+t.Fix.ActionId}});},function(){return CS.reload();}).then(function(){BUSY[id]=false;V.render();});
+      return;
+    }
+    var wiz=WIZ[c.Step];
+    if(wiz&&V.setupwizard){V.act('close:1');V.setupwizard.open(wiz);return;}
+    var page=STEP_PAGE[c.Step];
+    if(page){V.act('close:1');V.nav(page);}
+  };
+
+  V.corestatus={res:CS,find:find,live:LIVE,poll:pollLive};
 })();
 
 (function(){
@@ -30966,6 +31191,268 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   W.addEventListener('adminprefs-loaded',function(){if(curTab()==='home'){paint();if(!at&&!dismissed())load();}});
   V.post(mount);
   V.setup={load:load,items:items,dismissed:dismissed};
+})();
+
+(function(){
+  var V=window.__DV; if(!V||!V.kit||!V.api||!V.res||!V.corestatus) return;
+  var K=V.kit,X=V.X,esc=V.esc,api=V.api,CS=V.corestatus;
+
+  function core(name){
+    try{
+      switch(name){
+        case 'config':return typeof config!=='undefined'?config:undefined;
+        case 'setPath':return typeof setPath!=='undefined'?setPath:undefined;
+        case 'getPath':return typeof getPath!=='undefined'?getPath:undefined;
+        case 'refreshRaw':return typeof refreshRaw!=='undefined'?refreshRaw:undefined;
+        case 'configSaveStepUp':return typeof configSaveStepUp!=='undefined'?configSaveStepUp:undefined;
+        case 'loadConfigFromServer':return typeof loadConfigFromServer!=='undefined'?loadConfigFromServer:undefined;
+        case 'detectConformSigner':return typeof detectConformSigner!=='undefined'?detectConformSigner:undefined;
+      }
+    }catch(e){}
+    return undefined;
+  }
+  function cfgVal(path){
+    var c=core('config'); if(!c)return undefined;
+    return path.split('.').reduce(function(o,k){return o==null?undefined:o[k];},c);
+  }
+  function saveSettings(pairs){
+    var c=core('config'); if(!c)return Promise.reject(new Error('The settings are not loaded yet. Reload the page and try again.'));
+    var set=core('setPath');
+    pairs.forEach(function(p){
+      if(typeof set==='function'){set(c,p[0],p[1]);return;}
+      var parts=p[0].split('.'),o=c;
+      parts.slice(0,-1).forEach(function(k){o=o[k]=o[k]||{};});
+      o[parts[parts.length-1]]=p[1];
+    });
+    var refresh=core('refreshRaw'); if(refresh)refresh();
+    var raw=document.getElementById('rawJson'),opts=api.configOpts(raw&&raw.value?raw.value:JSON.stringify(c)),need=core('configSaveStepUp'),step=need?need():null;
+    if(step)opts.stepUp=step;
+    return api.send('/api/config',opts).then(function(r){
+      if(r.cancelled)throw new Error('Save cancelled.');
+      var b=r.body||{},load=b.config&&core('loadConfigFromServer');
+      return Promise.resolve(load?load():null);
+    });
+  }
+
+  var READY=V.res('sw.ready',function(){return api.get('/api/admin/conform/readiness');},15000);
+  var VULN=V.res('sw.vuln',function(){return api.get('/api/admin/vulnerability-scanning/status');},15000);
+
+  var STEPS=[
+    {id:'licence',comp:'licence',title:'Licence',ask:'Add your licence key',why:'Lets Conform send policy to your endpoints.'},
+    {id:'signer',comp:'',title:'Conform Signer',ask:'Download the Conform Signer to this computer',why:'The app that signs new policies on your own machine. The signing key never leaves it.'},
+    {id:'keys',comp:'keys',title:'Signing key',ask:'Create your signing key and trust it',why:'Core only accepts policies signed with a key you have trusted.'},
+    {id:'nvd',comp:'vulnerabilities',title:'Vulnerability data',ask:'Enter your NVD API key',why:'Lets Core download vulnerability data at a useful pace.'},
+    {id:'packages',comp:'packages',title:'Package sources and cache',ask:'Set up the proxy and cache for software packages',why:'Cuts download traffic and keeps package sources checked.'},
+    {id:'backup',comp:'backup',title:'Backups',ask:'Turn on scheduled backups',why:'Lets you recover this server if its disk fails.'}
+  ];
+  var W=null;
+  var SG={state:'idle',info:null};
+
+  function chosen(){return STEPS.filter(function(s){return W.picks[s.id];});}
+  function btn(label,act,cls,dis){return '<button type="button" class="btn2'+(cls?' '+cls:'')+'" data-act="'+esc(act)+'"'+(dis?' disabled':'')+'>'+esc(label)+'</button>';}
+  function msgHtml(id){var m=W.msg[id];return m?'<div class="shMsg '+esc(m.c||'')+'" role="'+(m.c==='bad'?'alert':'status')+'">'+esc(m.t)+'</div>':'';}
+  function compOf(step){
+    var comps=(CS.res.data&&CS.res.data.Components)||[];
+    return step.comp?comps.filter(function(c){return c.Id===step.comp;})[0]||null:null;
+  }
+  function statusChip(step){
+    if(step.id==='signer'){
+      return SG.state==='online'?K.chip('Detected','ok'):SG.state==='offline'?K.chip('Not detected','warn'):K.chip('Not checked','');
+    }
+    var c=compOf(step); if(!c)return '';
+    var tone=c.Colour==='green'?'ok':c.Colour==='red'?'bad':c.Colour==='amber'?'warn':'';
+    return K.chip(c.Colour==='green'?'Working':c.Colour==='grey'?'Not set up':c.Colour==='red'?'Broken':'Needs attention',tone);
+  }
+  function swField(label,id,type,ph,help){
+    return K.field(label,'<input id="'+id+'" type="'+type+'" autocomplete="'+(type==='password'?'new-password':'off')+'" spellcheck="false" value="'+(type==='password'?'':esc(W.v[id]||''))+'" placeholder="'+esc(ph||'')+'">',help);
+  }
+
+  function startSigner(){
+    var det=core('detectConformSigner');
+    if(typeof det!=='function'){SG.state='offline';return;}
+    SG.state='checking';
+    Promise.resolve().then(det).then(function(info){SG.info=info||null;SG.state=info?'online':'offline';},function(){SG.info=null;SG.state='offline';}).then(function(){V.render();});
+  }
+
+  function pickBody(){
+    var rows=STEPS.map(function(s){
+      return '<label class="swPick"><input type="checkbox" data-sw="tick" data-id="'+s.id+'"'+(W.picks[s.id]?' checked':'')+'><span class="swPickTx"><b>'+esc(s.ask)+'?</b><small>'+esc(s.why)+'</small></span>'+statusChip(s)+'</label>';
+    }).join('');
+    return '<p class="opLead">Tick what you want to set up now. Each one takes a minute or two, and you can skip any step as you go.</p><div class="swPicks">'+rows+'</div>';
+  }
+
+  function stepBody(s){
+    var h='<h3 class="swH">'+esc(s.title)+' '+statusChip(s)+'</h3>';
+    if(s.id==='licence'){
+      var has=!!cfgVal('Conform.LicensingAuthority.LicenseId');
+      W.v.swLic=W.v.swLic!==undefined?W.v.swLic:(cfgVal('Conform.LicensingAuthority.LicenseId')||'');
+      return h+'<p class="opLead">Enter the License ID and API key you were issued. Saving turns Conform on for this server, then tests the connection to the licensing server.</p>'
+        +swField('License ID','swLic','text','EOPS-XXXX-XXXX-0001')
+        +swField('API key','swKey','password',has?'Leave blank to keep the saved key':'Paste the API key issued with your licence','Stored encrypted on the server and never shown again.')
+        +K.acts(btn(W.busy?'Working…':'Save and test','sw:licence','pri',W.busy))+msgHtml('licence');
+    }
+    if(s.id==='signer'){
+      if(SG.state==='idle')startSigner();
+      var st=SG.state==='online'?'Detected on this computer'+(SG.info&&SG.info.keyId?' (key '+SG.info.keyId+').':'.'):SG.state==='checking'?'Looking for the Conform Signer…':'Not detected on this computer yet.';
+      return h+'<p class="opLead">The Conform Signer runs on your own computer and signs policies there. Download it, start it, and complete its first-run setup, then check again here.</p>'
+        +K.acts('<a class="btn2 pri" href="/api/admin/conform/signer-download" download="EndpointOpsConformSigner.exe">Download Conform Signer</a>'+btn('Check again','sw:recheck',''))
+        +'<div class="shMsg '+(SG.state==='online'?'good':'')+'" role="status">'+esc(st)+'</div>'
+        +'<p class="mut">If it is running but not detected, the address you opened Core at must match the Core URL shown in the signer.</p>';
+    }
+    if(s.id==='keys'){
+      if(READY.state==='idle')READY.ensure();
+      var n=READY.data&&READY.data.TrustedPolicyKeyCount;
+      var line=READY.state==='failed'?'Could not read the trust status: '+READY.error:n>0?n+(n===1?' key is':' keys are')+' trusted on this server.':READY.state==='ok'?'No signing key is trusted yet.':'Checking…';
+      return h+'<p class="opLead">Core only accepts policies signed with a key you have trusted.</p>'
+        +'<ol class="swList"><li>Open the Conform Signer on your computer. On first run it creates your signing key, which stays on that computer.</li>'
+        +'<li>The signer then shows a command that registers its public key. Run that command once on this server’s console.</li>'
+        +'<li>Come back here and check.</li></ol>'
+        +K.acts(btn('Check trust','sw:readycheck','pri'))
+        +'<div class="shMsg '+(n>0?'good':READY.state==='failed'?'bad':'')+'" role="status">'+esc(line)+'</div>';
+    }
+    if(s.id==='nvd'){
+      if(VULN.state==='idle')VULN.ensure();
+      var on=VULN.data&&VULN.data.nvdKeyConfigured;
+      return h+'<p class="opLead">The free key from nvd.nist.gov raises the download limit from 5 to 50 requests per 30 seconds. It is stored encrypted on the server.</p>'
+        +swField('NVD API key','swNvd','password',on?'A key is saved. Paste a new one to replace it.':'Paste your NVD API key')
+        +K.acts(btn(W.busy?'Saving…':'Save key securely','sw:nvd','pri',W.busy))
+        +'<div class="shMsg '+(on?'good':'')+'" role="status">'+esc(on?'An NVD API key is saved on this server.':VULN.state==='ok'?'No NVD API key is saved yet.':'Checking…')+'</div>'+msgHtml('nvd');
+    }
+    if(s.id==='packages'){
+      var c=compOf(s);
+      return h+'<p class="opLead">Package sources and the proxy/cache have their own setup, because a cache node can live on this server or on another one.</p>'
+        +(c?'<div class="shMsg '+(c.Colour==='green'?'good':c.Colour==='red'?'bad':'')+'" role="status">'+esc(c.Colour==='green'?'Working.':c.Headline)+'</div>':'')
+        +K.acts(btn('Open proxy and cache setup','sw:cache','pri'))
+        +'<p class="mut">This closes the wizard. Reopen it from Core Status to carry on.</p>';
+    }
+    if(s.id==='backup'){
+      W.v.swBk=W.v.swBk!==undefined?W.v.swBk:(cfgVal('Backup.ScheduledBackupEnabled')===true);
+      W.v.swKeep=W.v.swKeep!==undefined?W.v.swKeep:String(cfgVal('Backup.ScheduledBackupRetentionCount')||7);
+      var cb=compOf(s);
+      return h+'<p class="opLead">A daily encrypted backup of this server’s settings and data, kept on this server.</p>'
+        +'<label class="swCheck"><input type="checkbox" id="swBk"'+(W.v.swBk?' checked':'')+'> Turn on scheduled backups</label>'
+        +swField('Backups to keep','swKeep','number','7')
+        +K.acts(btn(W.busy?'Saving…':'Save','sw:backup','pri',W.busy))+msgHtml('backup')
+        +(cb&&cb.Colour!=='green'?'<div class="shMsg" role="status">'+esc(cb.Headline)+'</div>':'')
+        +'<p class="mut">Backups are encrypted with a passphrase file kept on the server, outside these settings. If the status above names a missing passphrase, create that file on the server first.</p>';
+    }
+    return h;
+  }
+
+  function summaryBody(){
+    var rows=chosen().map(function(s){
+      return '<div class="swSum"><span>'+esc(s.title)+'</span>'+statusChip(s)+'</div>';
+    }).join('');
+    return '<p class="opLead">Setup finished. This is where each part stands now.</p><div class="swSums">'+(rows||'<p class="mut">No steps were selected.</p>')+'</div>'
+      +'<p class="mut">Open Core Status any time to see every component and fix anything that needs attention.</p>';
+  }
+
+  function footer(){
+    if(W.phase==='pick')return '<span class="sp"></span>'+btn('Skip setup','close:1','')+btn(chosen().length?'Next':'Close',chosen().length?'sw:start':'close:1','pri');
+    if(W.phase==='summary')return '<span class="sp"></span>'+btn('Open Core Status','sw:status','')+btn('Done','sw:done','pri');
+    var last=W.i>=chosen().length-1;
+    return '<span class="shNote">Step '+(W.i+1)+' of '+chosen().length+'</span><span class="sp"></span>'+btn('Back','sw:back','',W.i===0)+btn('Skip','sw:next','')+btn(last?'Finish':'Next','sw:next','pri');
+  }
+
+  K.modalKey('setupwiz',function(){
+    if(!W)return '';
+    var body=W.phase==='pick'?pickBody():W.phase==='summary'?summaryBody():stepBody(chosen()[W.i]);
+    return K.modal('Set up Core',body,footer(),true);
+  });
+
+  function open(step){
+    var picks={};STEPS.forEach(function(s){picks[s.id]=true;});
+    W={phase:'pick',picks:picks,i:0,v:{},msg:{},busy:false};
+    CS.res.ensure();
+    if(step&&picks[step]){
+      picks={};STEPS.forEach(function(s){picks[s.id]=s.id===step;});
+      W.picks=picks;W.phase='run';
+    }
+    SG.state='idle';
+    V.act('open:setupwiz=1');
+  }
+
+  function settle(id,ok,text){W.busy=false;W.msg[id]={t:text,c:ok?'good':'bad'};V.render();}
+
+  X.acts.sw=function(a){
+    if(!W)return;
+    switch(a){
+      case 'start':W.phase='run';W.i=0;V.render();return;
+      case 'back':if(W.i>0){W.i--;V.render();}return;
+      case 'next':
+        if(W.i<chosen().length-1){W.i++;V.render();}
+        else{CS.res.reload().then(function(){W.phase='summary';V.render();});}
+        return;
+      case 'recheck':startSigner();V.render();return;
+      case 'readycheck':READY.reload().then(function(){CS.res.reload();V.render();});return;
+      case 'cache':V.act('close:1');V.nav('updateproxycache');return;
+      case 'status':V.act('close:1');V.nav('corestatus');return;
+      case 'done':
+        saveSettings([['Setup.CoreSetupCompleted',true]]).catch(function(){}).then(function(){V.act('close:1');});
+        return;
+      case 'licence':{
+        var id=String(W.v.swLic||'').trim(),key=String(W.v.swKey||'').trim();
+        if(!id){W.msg.licence={t:'Enter your License ID first.',c:'bad'};V.render();return;}
+        W.busy=true;W.msg.licence={t:'Saving…',c:''};V.render();
+        var p=Promise.resolve();
+        if(id!==cfgVal('Conform.LicensingAuthority.LicenseId')||cfgVal('Conform.Enabled')!==true)p=saveSettings([['Conform.Enabled',true],['Conform.LicensingAuthority.LicenseId',id]]);
+        p.then(function(){if(key)return api.send('/api/admin/licensing/api-key',{body:{key:key}});})
+          .then(function(r){if(r&&r.cancelled)throw new Error('Cancelled.');W.v.swKey='';return api.send('/api/admin/licensing/test-connection');})
+          .then(function(r){if(r&&r.cancelled)throw new Error('Cancelled.');var b=r.body||{};CS.res.reload();settle('licence',true,'Connected. Licence '+(b.status||'active')+(b.tier?' · '+b.tier:'')+'.');},
+            function(e){settle('licence',false,(e&&e.message)||'The test failed.');});
+        return;
+      }
+      case 'nvd':{
+        var k=String(W.v.swNvd||'').trim();
+        if(!k){W.msg.nvd={t:'Paste a key first, or skip this step.',c:'bad'};V.render();return;}
+        W.busy=true;V.render();
+        api.send('/api/admin/vulnerability-scanning/nvd-key',{body:{key:k}}).then(function(r){
+          if(r.cancelled)throw new Error('Cancelled.');
+          W.v.swNvd='';VULN.reload();CS.res.reload();settle('nvd',true,'The key was stored encrypted on the server.');
+        },function(e){settle('nvd',false,'Saving the key failed: '+((e&&e.message)||'unknown error'));});
+        return;
+      }
+      case 'backup':{
+        var keep=parseInt(W.v.swKeep,10);
+        if(!(keep>=1&&keep<=365)){W.msg.backup={t:'Enter a number of backups to keep, from 1 to 365.',c:'bad'};V.render();return;}
+        W.busy=true;V.render();
+        saveSettings([['Backup.ScheduledBackupEnabled',!!W.v.swBk],['Backup.ScheduledBackupRetentionCount',keep]]).then(function(){
+          CS.res.reload();settle('backup',true,W.v.swBk?'Scheduled backups are on.':'Scheduled backups are off.');
+        },function(e){settle('backup',false,'Saving failed: '+((e&&e.message)||'unknown error'));});
+        return;
+      }
+    }
+  };
+
+  var pi=X.input,pc=X.change;
+  X.input=function(e){
+    var id=e.target.id||'';
+    if(W&&id.indexOf('sw')===0&&id!=='swBk'){W.v[id]=e.target.value;return;}
+    if(pi)pi(e);
+  };
+  X.change=function(e){
+    var t=e.target;
+    if(W&&t.getAttribute&&t.getAttribute('data-sw')==='tick'){W.picks[t.getAttribute('data-id')]=t.checked;V.render();return;}
+    if(W&&t.id==='swBk'){W.v.swBk=t.checked;return;}
+    if(pc)pc(e);
+  };
+
+  X.acts.swopen=function(step){open(step||'');};
+  var po=X.opened;
+  X.opened=function(m){if(m.k==='setupwiz'&&!W)open('');if(po)po(m);};
+
+  var autoTried=false;
+  T.interval(function(){
+    if(autoTried||!W&&false)return;
+    var done=cfgVal('Setup.CoreSetupCompleted');
+    if(done!==false||cfgVal('Setup.WizardCompleted')!==true)return;
+    if(document.body.getAttribute('data-dv')!=='home'||V.S.modal)return;
+    autoTried=true;
+    try{if(window.sessionStorage.getItem('swAuto'))return;window.sessionStorage.setItem('swAuto','1');}catch(e){}
+    open('');
+  },1500);
+
+  V.setupwizard={open:open,steps:STEPS};
 })();
 
 (function(){

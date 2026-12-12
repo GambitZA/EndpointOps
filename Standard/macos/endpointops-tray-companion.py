@@ -34,7 +34,7 @@ import rumps
 USER_PROMPT_SCRIPT = Path(__file__).resolve().parent / 'EndpointOpsUserPrompt.py'
 AGENT_CONFIG_PATH = Path('/Library/Preferences/com.endpointops.standard.agent.json')
 
-VERSION = '26.12.11'
+VERSION = '26.12.12'
 STATUS_PATH = Path('/Library/Application Support/EndpointOpsStandard/tray-status.json')
 LAUNCH_DAEMON_LABEL = 'com.endpointops.standard.agent'
 # Everything this companion writes lives in a directory only this user owns, never a fixed name in the shared temp directory.

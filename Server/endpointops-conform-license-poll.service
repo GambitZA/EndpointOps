@@ -8,7 +8,7 @@ Wants=network-online.target
 Type=oneshot
 User=endpointops
 Group=endpointops
-# No-op unless Conform.LicensingAuthority.Url/LicenseId/ApiKeyFile are
+# No-op unless Conform.LicensingAuthority.LicenseId/ApiKeyFile are
 # configured, so this is safe to install and enable in every deployment
 # (same reasoning as endpointops-acme-renew.service). Only ever makes an
 # outbound HTTPS call to the Licensing Authority and writes the deployment-

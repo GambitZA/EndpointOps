@@ -536,7 +536,7 @@ systemctl enable --now endpointops-vuln-kb-sync.timer >/dev/null 2>&1 || true
 # WebServer.TlsMode=letsencrypt with LetsEncrypt.Enabled=true.
 systemctl enable --now endpointops-acme-renew.timer >/dev/null 2>&1 || true
 # The Conform license poll timer is always enabled: a no-op until
-# Conform.LicensingAuthority.Url/LicenseId/ApiKeyFile are configured.
+# Conform.LicensingAuthority.LicenseId/ApiKeyFile are configured.
 systemctl enable --now endpointops-conform-license-poll.timer >/dev/null 2>&1 || true
 # Always enabled: a no-op until Conform's Licensing Authority is configured.
 systemctl enable --now endpointops-conform-ticket-refresh.timer >/dev/null 2>&1 || true
@@ -570,6 +570,6 @@ fi
 echo "Package catalogue: timer enabled (endpointops-packagecatalog-refresh.timer, daily; no-op until enabled). Set PackageCatalog.Enabled=true to let Core's policy wizard search the WinGet package index by name, then run: systemctl start endpointops-packagecatalog-refresh.service"
 echo "Known exploited vulnerabilities: timer enabled (endpointops-kev-refresh.timer, daily). Flags which of your findings appear in CISA's KEV catalogue and sorts those first. To ingest it now rather than waiting for the timer: systemctl start endpointops-kev-refresh.service. To turn it off, set VulnerabilityScanning.KevCatalog.Enabled=false."
 echo "Let's Encrypt renewal: timer enabled (endpointops-acme-renew.timer, twice daily; no-op until enabled). For a public-domain deployment set WebServer.TlsMode=letsencrypt and WebServer.LetsEncrypt.{Enabled=true,Domains,AccountEmail,AgreeTos=true}, ensure port 80 reaches this host, then run: systemctl start endpointops-acme-renew.service"
-echo "Conform license poll: timer enabled (endpointops-conform-license-poll.timer, every 20 minutes; no-op until configured). To unlock Conform, set Conform.LicensingAuthority.Url/LicenseId in the config and save the API key from Core's Conform Licensing page (or ApiKeyFile directly), then run: systemctl start endpointops-conform-license-poll.service"
+echo "Conform license poll: timer enabled (endpointops-conform-license-poll.timer, every 20 minutes; no-op until configured). To unlock Conform, enter your License ID and API key under Conform in the Core, then run: systemctl start endpointops-conform-license-poll.service"
 echo "Conform execution ticket refresh: timer enabled (endpointops-conform-ticket-refresh.timer, every 30 minutes; no-op until configured). Keeps Conform capability policies backed by a currently-valid Licensing Authority ticket without a live call on every agent check-in."
 
