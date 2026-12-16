@@ -1,9 +1,9 @@
 [Unit]
-Description=Run the EndpointOps vulnerability knowledge base sync daily
+Description=Run the EndpointOps vulnerability knowledge base sync every six hours
 
 [Timer]
-OnCalendar=daily
-RandomizedDelaySec=50m
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=20m
 Persistent=true
 
 [Install]

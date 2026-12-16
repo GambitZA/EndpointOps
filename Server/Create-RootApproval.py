@@ -364,7 +364,7 @@ def main() -> int:
     ap.add_argument("--trust-bundle-file", default="", help="A JSON object with the agent update trust fields to approve for agent-update-trust-change. Displayed and hashed the same way the broker does.")
     ap.add_argument("--conform-trust-file", default=str(DEFAULT_CONFORM_POLICY_TRUST_FILE), help="The Conform policy trust file, read only to show what is trusted now beside a conform-policy-trust-pin request.")
     ap.add_argument("--sha256", default="", help="Bind to this Sha256 directly. Refused for agent-update-trust-change and agent-fleet-job, whose content must be displayed before it is approved.")
-    ap.add_argument("--approved-by", default="", help="Your console username. Required for agent-update-trust-change and agent-fleet-job; on an install with 2 or more admins it must differ from the requester.")
+    ap.add_argument("--approved-by", default="", help="Your console username. Defaults to the account running this script (the sudo user, else the logged-in user). Required for agent-update-trust-change and agent-fleet-job; on an install with 2 or more admins it must differ from the requester.")
     ap.add_argument("--yes", action="store_true", help="Skip the typed APPROVE confirmation (for automation that has already shown the content to a person).")
     ap.add_argument("--expires-in-hours", type=float, default=0.0, help="If set (>0), the approval expires this many hours from now. 0 (default) means no expiry.")
     ap.add_argument("--approval-dir", default=str(DEFAULT_ROOT_APPROVAL_DIR), help=f"Default: {DEFAULT_ROOT_APPROVAL_DIR} (must match the broker's own --approval-dir).")
@@ -448,8 +448,8 @@ def main() -> int:
         print(f"{operation} approvals must be bound to content you have seen. Use --request-file (or --jobs-file / --trust-bundle-file); a bare --sha256 or no content is refused, and the broker would refuse such an approval anyway.", file=sys.stderr)
         return 1
 
-    approved_by = args.approved_by.strip()
     sudo_user = os.environ.get("SUDO_USER", "").strip()
+    approved_by = args.approved_by.strip() or sudo_user or os.environ.get("USER", "").strip() or os.environ.get("LOGNAME", "").strip()
     if content_bound and (not approved_by or approved_by.casefold() == "unknown" or len(approved_by) > 128 or any(ord(ch) < 32 for ch in approved_by)):
         print(f"{operation} approvals must name the approver: pass --approved-by with your console username.", file=sys.stderr)
         return 1

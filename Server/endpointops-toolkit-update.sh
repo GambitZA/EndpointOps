@@ -729,6 +729,11 @@ fi
 if [[ -f "$APP_ROOT/Server/endpointops-toolkit-update.sh" ]]; then
   install -o root -g root -m 0750 "$APP_ROOT/Server/endpointops-toolkit-update.sh" /usr/local/sbin/endpointops-toolkit-update
 fi
+if [[ -f "$APP_ROOT/Server/merge-operation-allowlist.sh" && -f /etc/endpointops-privileged/operation-allowlist.json ]]; then
+  info "Adding any privileged operations this release introduced to the operation allowlist"
+  APP_ROOT="$APP_ROOT" CONFIG_DIR="$CONFIG_DIR" DATA_DIR="$DATA_DIR" LOG_DIR="$LOG_DIR" bash "$APP_ROOT/Server/merge-operation-allowlist.sh" \
+    || info "WARNING: the operation allowlist was not updated. Run: sudo bash $APP_ROOT/Server/merge-operation-allowlist.sh"
+fi
 
 # Migration: move the Standard agent self-update trust bundle out of the
 # web-app-writable EndpointOps.config.json into a root-owned file the web app
@@ -1032,6 +1037,11 @@ systemctl daemon-reload
 # app scanning is enabled and its engine is not "legacy".
 if [[ -f /etc/systemd/system/endpointops-vuln-kb-sync.timer ]]; then
   systemctl enable --now endpointops-vuln-kb-sync.timer >/dev/null 2>&1 || true
+fi
+# The scan timer is always enabled too: the scan is a no-op while every VulnerabilityScanning switch is off, and a server whose
+# switches were turned on after setup would otherwise never produce results.
+if [[ -f /etc/systemd/system/endpointops-vulnerability-scan.timer ]]; then
+  systemctl enable --now endpointops-vulnerability-scan.timer >/dev/null 2>&1 || true
 fi
 if [[ -f /etc/systemd/system/endpointops-conform-license-poll.timer ]]; then
   systemctl enable --now endpointops-conform-license-poll.timer >/dev/null 2>&1 || true

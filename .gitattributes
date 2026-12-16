@@ -51,3 +51,6 @@ Standard/linux/dist/endpointops-broker binary
 *.woff2 binary
 *.woff binary
 *.asc text eol=lf
+
+# Generated Bridge blocks merge cleanly; see Tools/dev/setup-merge-driver.sh.
+EndpointOpsCore.html merge=endpointops-core-html

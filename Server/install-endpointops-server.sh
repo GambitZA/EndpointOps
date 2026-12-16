@@ -287,6 +287,15 @@ if [[ "${PIN_TOOLKIT_UPDATE_SOURCE:-1}" != "0" && -f "$SOURCE_DIR/Server/pin-too
   PRIVILEGED_CONFIG_DIR="$PRIVILEGED_CONFIG_DIR" RELEASE_KEY_FILE="$SOURCE_DIR/Server/release-signing-key.asc" bash "$SOURCE_DIR/Server/pin-toolkit-update-source.sh" \
     || echo "Note: the update source was not set. Run: sudo bash $APP_ROOT/Server/pin-toolkit-update-source.sh" >&2
 fi
+if [[ "${PIN_CONFORM_SIGNER_FINGERPRINT:-1}" != "0" && -f "$SOURCE_DIR/Server/pin-conform-signer-fingerprint.sh" ]]; then
+  PRIVILEGED_CONFIG_DIR="$PRIVILEGED_CONFIG_DIR" bash "$SOURCE_DIR/Server/pin-conform-signer-fingerprint.sh" \
+    || echo "Note: the Conform Signer fingerprint was not recorded. The first signing key will need a console approval. To record it later: sudo bash $APP_ROOT/Server/pin-conform-signer-fingerprint.sh <fingerprint>" >&2
+fi
+if [[ -f /etc/endpointops-privileged/operation-allowlist.json ]]; then
+  # An existing list is kept as the owner left it; only operations this release added are merged in.
+  APP_ROOT="$APP_ROOT" CONFIG_DIR="$CONFIG_DIR" DATA_DIR="$DATA_DIR" LOG_DIR="$LOG_DIR" bash "$APP_ROOT/Server/merge-operation-allowlist.sh" \
+    || echo "Note: the operation allowlist was not updated. Run: sudo bash $APP_ROOT/Server/merge-operation-allowlist.sh" >&2
+else
 APP_ROOT="$APP_ROOT" CONFIG_DIR="$CONFIG_DIR" DATA_DIR="$DATA_DIR" LOG_DIR="$LOG_DIR" python3 - <<'PYALLOWLIST'
 # Keep in sync with DEFAULT_OPERATION_ALLOWLIST in Server/endpointops-privileged-helper.py
 # and Server/endpointops-queue-signer.py. Once this file exists it takes priority over
@@ -330,10 +339,12 @@ allowlist = {
         "agent-update-trust-change": {"Enabled": True},
         "conform-policy-trust-pin": {"Enabled": True},
         "agent-fleet-job": {"Enabled": True},
+        "vulnerability-scan-now": {"Enabled": True, "Targets": ["scan", "kb-sync", "kev-refresh"]},
     }
 }
 Path('/etc/endpointops-privileged/operation-allowlist.json').write_text(json.dumps(allowlist, indent=2) + '\n', encoding='utf-8')
 PYALLOWLIST
+fi
 chown root:root /etc/endpointops-privileged/operation-allowlist.json
 chmod 0644 /etc/endpointops-privileged/operation-allowlist.json
 # The Licensing Authority's entitlement-signing certificate is the same for every
@@ -524,11 +535,9 @@ if [[ "$ENABLE_SCHEDULED_BACKUP" == "1" ]]; then
 else
   systemctl disable --now endpointops-scheduled-backup.timer >/dev/null 2>&1 || true
 fi
-if [[ "$ENABLE_VULNERABILITY_SCAN" == "1" ]]; then
-  systemctl enable --now endpointops-vulnerability-scan.timer >/dev/null 2>&1 || true
-else
-  systemctl disable --now endpointops-vulnerability-scan.timer >/dev/null 2>&1 || true
-fi
+# Always enabled: the scan is a no-op while every VulnerabilityScanning switch is off, and an install where the switches were turned on
+# after setup (the usual order) must not sit with a disabled timer and never produce results.
+systemctl enable --now endpointops-vulnerability-scan.timer >/dev/null 2>&1 || true
 if [[ "$ENABLE_THIRD_PARTY_APP_DISCOVERY" == "1" ]]; then
   systemctl enable --now endpointops-third-party-app-discovery.timer >/dev/null 2>&1 || true
 else
@@ -562,11 +571,7 @@ if [[ "$ENABLE_SCHEDULED_BACKUP" == "1" ]]; then
 else
   echo "Scheduled backups: disabled. Re-run with ENABLE_SCHEDULED_BACKUP=1 to enable endpointops-scheduled-backup.timer."
 fi
-if [[ "$ENABLE_VULNERABILITY_SCAN" == "1" ]]; then
-  echo "Vulnerability scanning: enabled (endpointops-vulnerability-scan.timer, daily). Set VulnerabilityScanning.Enabled=true in the config before the first run."
-else
-  echo "Vulnerability scanning: disabled. Re-run with ENABLE_VULNERABILITY_SCAN=1 to enable endpointops-vulnerability-scan.timer."
-fi
+echo "Vulnerability scanning: the endpointops-vulnerability-scan.timer runs daily and does nothing until a VulnerabilityScanning switch is turned on in the config."
 if [[ "$ENABLE_THIRD_PARTY_APP_DISCOVERY" == "1" ]]; then
   echo "Third-party app discovery: enabled (endpointops-third-party-app-discovery.timer, daily). Set VulnerabilityScanning.ThirdPartyWindowsApps.Enabled=true in the config before the first run."
 else

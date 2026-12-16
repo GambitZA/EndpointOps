@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
-VERSION = '26.12.13'
+VERSION = '26.12.14'
 
 # --- Server-cert pinning ----------------------------------------------------
 # When the enrolment package carries PinnedServerCertSha256 (self-signed server),
@@ -2793,7 +2793,7 @@ def verify_tray_companion_trust(cfg, resp, actual_sha, platform_name, expected_v
     if not any(verify_signature_with_certificate(cert, manifest_bytes, signature) for cert in certs): raise RuntimeError('Tray-companion signature verification failed.')
     return f'Tray-companion signature verified with pinned key {key_id}.'
 def self_update(cfg, force=False):
-    result={'Attempted':False,'Updated':False,'Message':'No update attempted.'}
+    result={'Attempted':False,'Updated':False,'Failed':False,'Message':'No update attempted.'}
     try:
         resp=post(cfg,'/api/agent/update',{'AgentVersion':VERSION,'Platform':'Linux','Force':bool(force)},auth=True)
         result.update({'Attempted':True,'LatestVersion':resp.get('LatestVersion','')})
@@ -2850,6 +2850,8 @@ def self_update(cfg, force=False):
         result.update({'Updated':True,'Sha256':actual,'SignatureVerified':True,'Message':f'Updated agent to {resp.get("LatestVersion")}. {trust_message} New version runs at next check-in.'})
     except Exception as exc:
         result['Message']=str(exc)
+        # Reported to the server so a refused update shows up on the endpoint and in the rollout's ring health.
+        result['Failed']=True
     return result
 
 def write_public_json(path, obj):
@@ -3761,7 +3763,9 @@ if cfg.get('AutoUpdate', True) and not pending_uninstall and conform_settings_fo
     conform_broker_update_result = invoke_conform_broker_self_update(cfg, conform_settings_for_reconcile['BrokerPath'])
 for job in jobs.get('Jobs') or []:
     action=str(job.get('Action') or job.get('Type') or '')
-    if (not pending_uninstall) and action in {'AgentUpdate','UpdateAgent','SelfUpdate'}: update_result=self_update(cfg, True)
+    # Not repeated when the automatic update above already asked the server this run: a second pass re-downloads the same build and, after a
+    # successful update, would overwrite the .bak of the previous version with the new one.
+    if (not pending_uninstall) and not update_result.get('Attempted') and action in {'AgentUpdate','UpdateAgent','SelfUpdate'}: update_result=self_update(cfg, True)
 app_update_settings = linux_app_updates_settings(cfg, checkin_resp.get('LinuxAppUpdates') if isinstance(checkin_resp, dict) else None)
 if isinstance(jobs, dict) and isinstance(jobs.get('LinuxAppUpdates'), dict):
     app_update_settings = linux_app_updates_settings(cfg, jobs.get('LinuxAppUpdates'))

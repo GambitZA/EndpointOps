@@ -1,0 +1,559 @@
+{
+  "Notes": "Built-in identity knowledge for the vulnerability engine: which NVD CPE vendor:product an installed Windows application is, which version string to compare, and which installed entries are not applications with their own vulnerability feed. An administrator's curated rows win over this file; anything not listed here is resolved by looking the name up in the NVD CPE dictionary (see endpointops_vulnidentity.py). Every cpe pair below exists in the NVD dictionary and has CVE data. 'name' patterns are matched, case-insensitively, against the installed display name after architecture, language and trademark noise is removed. 'version' says where the version to compare comes from: installed (the reported DisplayVersion, normalised), name (the version written in the display name, for installers whose MSI version is not the product version, such as Python and .NET), or name-or-installed. 'max_parts' keeps only the first N numeric parts of the installed version (Git for Windows reports 2.45.1.2 for 2.45.1.windows.2). 'cpe_alt' switches to another pair when the name-derived major version is at or below max_major.",
+  "Products": [
+    {
+      "id": "7zip",
+      "name": [
+        "^7-zip\\b(?!-zstd)"
+      ],
+      "cpe": [
+        "7-zip",
+        "7-zip"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "chrome",
+      "name": [
+        "^google chrome( beta| dev| canary)?$"
+      ],
+      "cpe": [
+        "google",
+        "chrome"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "edge",
+      "name": [
+        "^microsoft edge( \\(.*\\))?$",
+        "^microsoft edge webview2 runtime$"
+      ],
+      "cpe": [
+        "microsoft",
+        "edge_chromium"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "firefox",
+      "name": [
+        "^mozilla firefox\\b"
+      ],
+      "cpe": [
+        "mozilla",
+        "firefox"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "thunderbird",
+      "name": [
+        "^mozilla thunderbird\\b"
+      ],
+      "cpe": [
+        "mozilla",
+        "thunderbird"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "vlc",
+      "name": [
+        "^vlc media player\\b"
+      ],
+      "cpe": [
+        "videolan",
+        "vlc_media_player"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "notepadpp",
+      "name": [
+        "^notepad\\+\\+"
+      ],
+      "cpe": [
+        "don_ho",
+        "notepad\\+\\+"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "zoom",
+      "name": [
+        "^zoom( workplace| meetings| client for meetings)?( \\(.*\\))?$"
+      ],
+      "publisher": [
+        "zoom"
+      ],
+      "cpe": [
+        "zoom",
+        "zoom"
+      ],
+      "cpe_siblings": [
+        ["zoom", "meetings"],
+        ["zoom", "workplace"],
+        ["zoom", "workplace_desktop"],
+        ["zoom", "zoom_client_for_meetings"]
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "python",
+      "name": [
+        "^python \\d+\\.\\d+(\\.\\d+)?\\b"
+      ],
+      "cpe": [
+        "python",
+        "python"
+      ],
+      "version": "name"
+    },
+    {
+      "id": "openssl",
+      "name": [
+        "^openssl\\b"
+      ],
+      "cpe": [
+        "openssl",
+        "openssl"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "nodejs",
+      "name": [
+        "^node\\.js$"
+      ],
+      "cpe": [
+        "nodejs",
+        "node.js"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "git",
+      "name": [
+        "^git$"
+      ],
+      "cpe": [
+        "git-scm",
+        "git"
+      ],
+      "version": "installed",
+      "max_parts": 3
+    },
+    {
+      "id": "putty",
+      "name": [
+        "^putty\\b"
+      ],
+      "cpe": [
+        "putty",
+        "putty"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "winscp",
+      "name": [
+        "^winscp\\b"
+      ],
+      "cpe": [
+        "winscp",
+        "winscp"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "teamviewer",
+      "name": [
+        "^teamviewer\\b"
+      ],
+      "cpe": [
+        "teamviewer",
+        "teamviewer"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "foxit-reader",
+      "name": [
+        "^foxit (pdf )?reader\\b",
+        "^foxit pdf editor\\b"
+      ],
+      "cpe": [
+        "foxit",
+        "pdf_reader"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "paintnet",
+      "name": [
+        "^paint\\.net\\b"
+      ],
+      "cpe": [
+        "dotpdn",
+        "paint.net"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "wireguard",
+      "name": [
+        "^wireguard$"
+      ],
+      "cpe": [
+        "wireguard",
+        "wireguard"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "npcap",
+      "name": [
+        "^npcap\\b"
+      ],
+      "cpe": [
+        "nmap",
+        "npcap"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "steam",
+      "name": [
+        "^steam$"
+      ],
+      "publisher": [
+        "valve"
+      ],
+      "cpe": [
+        "valve",
+        "steam"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "google-drive",
+      "name": [
+        "^google drive$"
+      ],
+      "cpe": [
+        "google",
+        "drive"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "dotnet-runtime",
+      "name": [
+        "^microsoft \\.net (runtime|host|host fx resolver)\\b",
+        "^microsoft windows desktop runtime\\b",
+        "^microsoft \\.net desktop runtime\\b"
+      ],
+      "cpe": [
+        "microsoft",
+        ".net"
+      ],
+      "cpe_alt": {
+        "max_major": 4,
+        "cpe": [
+          "microsoft",
+          ".net_core"
+        ]
+      },
+      "version": "name"
+    },
+    {
+      "id": "aspnet-core",
+      "name": [
+        "^microsoft asp\\.net core\\b"
+      ],
+      "cpe": [
+        "microsoft",
+        "asp.net_core"
+      ],
+      "version": "name"
+    },
+    {
+      "id": "vcpp-redist",
+      "name": [
+        "^microsoft visual c\\+\\+ (v?\\d{4}|v14)\\b",
+        "^vcpp_crt\\.redist"
+      ],
+      "cpe": [
+        "microsoft",
+        "visual_c\\+\\+_redistributable"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "m365-apps",
+      "name": [
+        "^microsoft 365 apps\\b",
+        "^microsoft office (365|click-to-run)\\b"
+      ],
+      "cpe": [
+        "microsoft",
+        "365_apps"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "visio",
+      "name": [
+        "^microsoft visio\\b"
+      ],
+      "cpe": [
+        "microsoft",
+        "visio"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "vs2022",
+      "name": [
+        "^visual studio (build tools|community|professional|enterprise) 2022\\b",
+        "^microsoft visual studio 2022\\b"
+      ],
+      "cpe": [
+        "microsoft",
+        "visual_studio_2022"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "vscode",
+      "name": [
+        "^microsoft visual studio code\\b"
+      ],
+      "cpe": [
+        "microsoft",
+        "visual_studio_code"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "wsl",
+      "name": [
+        "^windows subsystem for linux$"
+      ],
+      "cpe": [
+        "microsoft",
+        "windows_subsystem_for_linux"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "acrobat-reader",
+      "name": [
+        "^adobe acrobat reader\\b",
+        "^adobe reader\\b"
+      ],
+      "cpe": [
+        "adobe",
+        "acrobat_reader"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "acrobat",
+      "name": [
+        "^adobe acrobat( \\(64-bit\\))?$",
+        "^adobe acrobat (pro|standard)\\b"
+      ],
+      "cpe": [
+        "adobe",
+        "acrobat"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "winrar",
+      "name": [
+        "^winrar\\b"
+      ],
+      "cpe": [
+        "rarlab",
+        "winrar"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "filezilla",
+      "name": [
+        "^filezilla\\b(?! server)"
+      ],
+      "cpe": [
+        "filezilla-project",
+        "filezilla_client"
+      ],
+      "version": "name-or-installed"
+    },
+    {
+      "id": "wireshark",
+      "name": [
+        "^wireshark\\b"
+      ],
+      "cpe": [
+        "wireshark",
+        "wireshark"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "libreoffice",
+      "name": [
+        "^libreoffice\\b"
+      ],
+      "cpe": [
+        "libreoffice",
+        "libreoffice"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "docker-desktop",
+      "name": [
+        "^docker desktop\\b"
+      ],
+      "cpe": [
+        "docker",
+        "docker_desktop"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "virtualbox",
+      "name": [
+        "^oracle vm virtualbox\\b"
+      ],
+      "cpe": [
+        "oracle",
+        "vm_virtualbox"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "anydesk",
+      "name": [
+        "^anydesk\\b"
+      ],
+      "cpe": [
+        "anydesk",
+        "anydesk"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "vmware-workstation",
+      "name": [
+        "^vmware workstation\\b"
+      ],
+      "cpe": [
+        "vmware",
+        "workstation"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "citrix-workspace",
+      "name": [
+        "^citrix workspace\\b"
+      ],
+      "cpe": [
+        "citrix",
+        "workspace"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "geforce-experience",
+      "name": [
+        "^nvidia geforce experience$"
+      ],
+      "cpe": [
+        "nvidia",
+        "geforce_experience"
+      ],
+      "version": "installed"
+    },
+    {
+      "id": "intel-dsa",
+      "name": [
+        "^intel driver support assistant$"
+      ],
+      "cpe": [
+        "intel",
+        "driver_\\&_support_assistant"
+      ],
+      "version": "installed"
+    }
+  ],
+  "Excluded": [
+    {
+      "id": "sdk-component",
+      "name": [
+        "^windows (sdk|software development kit|app certification kit|desktop extension sdk|iot extension sdk|mobile extension sdk|team extension sdk)\\b",
+        "^universal (crt|general midi)\\b",
+        "^winrt intellisense\\b",
+        "^kits configuration installer$",
+        "^msi development tools$",
+        "^application verifier\\b",
+        "^sdk arm64\\b",
+        "^vs_",
+        "^vs script debugging",
+        "^microsoft visual studio (installer|setup)\\b",
+        "^visual studio (installer|setup)\\b",
+        "^winappdeploy$",
+        "^microsoft windows application compatibility fix database$"
+      ],
+      "cause": "A Windows SDK or Visual Studio build component. It is installed with, and patched with, its parent product and has no vulnerability feed of its own.",
+      "next_action": "No action needed. The parent product (Visual Studio or the Windows SDK) is what advisories are written against."
+    },
+    {
+      "id": "office-component",
+      "name": [
+        "^office 16 click-to-run\\b",
+        "^microsoft teams meeting add-in\\b"
+      ],
+      "cause": "A component or language pack of Microsoft Office. It is updated with Office and has no vulnerability feed of its own.",
+      "next_action": "No action needed. Advisories are matched against the Microsoft 365 Apps entry."
+    },
+    {
+      "id": "python-helper",
+      "name": [
+        "^python launcher$"
+      ],
+      "cause": "The Python Launcher is a helper installed with Python. Its reported version is the installer's, not Python's.",
+      "next_action": "No action needed. Advisories are matched against the Python interpreter entries."
+    },
+    {
+      "id": "driver-or-oem",
+      "name": [
+        "\\b(driver|drivers|firmware|chipset|wlan|bluetooth|card reader|management engine|serial io|thunderbolt|physx|hd audio|audio|ethernet controller|graphics software|telemetry|container|watchdog|messagebus|nvdlisr|computing improvement program|dynamic application loader)\\b",
+        "^thunderbolt\\W*(tm)?\\W*software$",
+        "^tbtlegacyplug$",
+        "^dch_setup$"
+      ],
+      "cause": "A hardware vendor's driver, firmware or support utility. These are updated through Windows Update or the vendor's own updater and are not matched to application vulnerability feeds.",
+      "next_action": "No action needed here. Keep drivers current with Windows Update or the hardware vendor's updater."
+    },
+    {
+      "id": "oem-utility",
+      "name": [
+        "^intel ",
+        "^nvidia "
+      ],
+      "publisher": [
+        "intel",
+        "nvidia"
+      ],
+      "cause": "A hardware vendor's driver, firmware or support utility. These are updated through Windows Update or the vendor's own updater and are not matched to application vulnerability feeds.",
+      "next_action": "No action needed here. Keep drivers current with Windows Update or the hardware vendor's updater."
+    }
+  ]
+}

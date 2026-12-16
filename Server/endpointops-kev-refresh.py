@@ -90,11 +90,20 @@ def load_config(path: Path) -> Dict[str, Any]:
 
 
 def datastore_paths(config: Dict[str, Any], config_path: Path) -> Dict[str, Path]:
-    """The two path keys endpointops_datastore needs. Mirrors the sibling
-    refresh jobs rather than inventing a third resolution order."""
-    paths_block = config.get("Paths") if isinstance(config.get("Paths"), dict) else {}
-    data_dir = Path(str(paths_block.get("DataDir") or DEFAULT_DATA_DIR))
-    return {"data_dir": data_dir, "datastore_key_file": data_dir / "datastore.key"}
+    """The path keys endpointops_datastore needs, resolved exactly as
+    EndpointOpsServer.app_paths() does: WebServer.DataDir, and the datastore
+    key at WebServer.DatastoreKeyFile or, when unset, the module default
+    (root-only /etc/endpointops-privileged/webapp-secrets/datastore.key).
+    Looking for the key inside the data directory instead opened the
+    datastore with a freshly generated key and failed with "file is not a
+    database"."""
+    web = config.get("WebServer") if isinstance(config.get("WebServer"), dict) else {}
+    data_dir = Path(str(web.get("DataDir") or DEFAULT_DATA_DIR)).expanduser()
+    paths: Dict[str, Path] = {"config_path": config_path, "config_dir": config_path.parent, "data_dir": data_dir}
+    key_file = str(web.get("DatastoreKeyFile") or "").strip()
+    if key_file:
+        paths["datastore_key_file"] = Path(key_file).expanduser()
+    return paths
 
 
 def kev_enabled(config: Dict[str, Any]) -> bool:
@@ -190,11 +199,13 @@ def main() -> int:
         return 0
 
     paths = datastore_paths(config, Path(args.config))
+    endpointops_datastore.write_run_state(paths, "kev-refresh", {"State": "running", "StartedAt": now_iso(), "EndedAt": "", "Error": ""})
     try:
         raw = fetch_feed(args.url)
         rows = parse_feed(raw)
     except Exception as exc:
         log(log_path, f"KEV refresh failed, previous catalogue kept: {exc}")
+        endpointops_datastore.write_run_state(paths, "kev-refresh", {"State": "failed", "EndedAt": now_iso(), "Error": f"The catalogue could not be downloaded or read: {exc}"[:400]})
         return 1
 
     try:
@@ -202,11 +213,13 @@ def main() -> int:
         written = endpointops_datastore.replace_kev_catalog(paths, rows)
     except Exception as exc:
         log(log_path, f"KEV refresh could not write the catalogue, previous one kept: {exc}")
+        endpointops_datastore.write_run_state(paths, "kev-refresh", {"State": "failed", "EndedAt": now_iso(), "Error": f"The catalogue was downloaded but could not be stored: {exc}"[:400]})
         return 1
 
     ransomware = sum(1 for row in rows if row.get("known_ransomware"))
     log(log_path, f"KEV refresh ingested {written} entr{'y' if written == 1 else 'ies'} "
                   f"({ransomware} with known ransomware campaign use).")
+    endpointops_datastore.write_run_state(paths, "kev-refresh", {"State": "ok", "EndedAt": now_iso(), "Error": "", "Detail": f"{written} entries"})
     return 0
 
 

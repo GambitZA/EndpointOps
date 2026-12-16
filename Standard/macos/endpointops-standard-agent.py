@@ -113,7 +113,7 @@ def _mtls_url(cfg, path):
         return None
     return f'https://{host}:{port_num}{path}'
 
-VERSION = '26.12.13'
+VERSION = '26.12.14'
 CONFIG_PATH = Path(sys.argv[1] if len(sys.argv) > 1 else '/Library/Preferences/com.endpointops.standard.agent.json')
 # Modes: Checkin (default, the full cycle; a launchd job with no --mode runs
 # this), PolicyCheck (frequent, read-only "has anything changed?" probe),
@@ -2433,7 +2433,7 @@ def verify_tray_companion_trust(cfg, resp, actual_sha, platform_name, expected_v
     return f'Tray-companion signature verified with pinned key {key_id}.'
 
 def self_update(cfg, force=False):
-    result={'Attempted':False,'Updated':False,'Message':'No update attempted.'}
+    result={'Attempted':False,'Updated':False,'Failed':False,'Message':'No update attempted.'}
     try:
         resp=post(cfg,'/api/agent/update',{'AgentVersion':VERSION,'Platform':'macOS','Force':bool(force)},auth=True)
         result.update({'Attempted':True,'LatestVersion':resp.get('LatestVersion','')})
@@ -2492,6 +2492,8 @@ def self_update(cfg, force=False):
         result.update({'Updated':True,'Sha256':actual,'SignatureVerified':True,'Message':f'Updated agent to {resp.get("LatestVersion")}. {trust_message} New version runs at next check-in.'})
     except Exception as exc:
         result['Message']=str(exc)
+        # Reported to the server so a refused update shows up on the endpoint and in the rollout's ring health.
+        result['Failed']=True
     return result
 
 def write_public_json(path, obj):
@@ -3316,7 +3318,9 @@ for job in jobs.get('Jobs') or []:
 if cfg.get('AutoUpdate', True) and not pending_uninstall: update_result=self_update(cfg)
 for job in jobs.get('Jobs') or []:
     action=str(job.get('Action') or job.get('Type') or '')
-    if (not pending_uninstall) and action in {'AgentUpdate','UpdateAgent','SelfUpdate'}: update_result=self_update(cfg, True)
+    # Not repeated when the automatic update above already asked the server this run: a second pass re-downloads the same build and, after a
+    # successful update, would overwrite the .bak of the previous version with the new one.
+    if (not pending_uninstall) and not update_result.get('Attempted') and action in {'AgentUpdate','UpdateAgent','SelfUpdate'}: update_result=self_update(cfg, True)
 # Keeps this endpoint's capability broker current via the same trustworthy
 # channel the agent script's own self-update just used above. Only
 # attempted when Conform itself is enabled locally, same gate the

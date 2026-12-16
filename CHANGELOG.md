@@ -2,6 +2,64 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.14 - One layout, hands-off vulnerability matching and safer agent updates
+
+*12 December 2026*
+
+**Update failures are visible where you look.** Opening an endpoint from the inventory now shows when its last agent update did not apply, with the cause and the next step, instead of reporting it as healthy. In the staged rollout dialog a ring is marked passed only when every endpoint in it updated; otherwise it shows how many failed or have not updated, and what to do. Duplicate tags are shown once, waiting-for-approval ages read "just now" or "2 minutes ago", the enrollment-token warning says what to do about tokens that expire within 24 hours, and the server-health band clears a paused-rollout line as soon as the rollout is resumed or halted.
+
+**One layout.** The Bridge layout is now the only layout. The Default and Dead Reckoning looks and the layout picker are gone; **Appearance** keeps the light and dark choice. The page no longer flashes the old layout, a placeholder version number or the wrong deployment mode when you refresh: it remembers the last mode, version and pages for each server and draws those first, shows grey placeholders on a first visit and fills them in without the page moving, and if the server cannot be reached it says so and offers Retry. The sign-in page uses the same look.
+
+**Vulnerability matching that resolves itself.** EndpointOps now works out which vulnerability-database product each installed program is, without an administrator mapping it by hand. It uses the publisher, a built-in catalogue, the WinGet catalogue and the NVD product dictionary, retries lookups that fail, and rechecks lookups that found nothing. Four-part Windows versions, patch letters, release candidates and similar version styles now compare correctly. Drivers, SDK parts and Office components are counted separately as out of scope. A product that still needs a decision is listed on the Vulnerabilities page with the closest match, why, and what to do. The scan timer is now always on, and the vulnerability data refreshes every six hours.
+
+**Known-exploited catalogue.** The daily CISA catalogue refresh could not open the server's database and failed every time. It now works.
+
+**Vulnerability coverage, easier to act on.**
+- **Run scan now** starts a fleet scan from the Vulnerabilities page (administrators; asks for your authenticator code when step-up is on) and shows whether it is queued, running, finished or failed, with the cause and what to do.
+- **Map or approve** opens the suggestion for that product, highlighted, or tells you none exists yet and what to do. Approving a suggestion now recalculates coverage straight away instead of waiting up to six hours, and says so while it runs.
+- The products table shows "Closest match" and "Why not identified" from the same information, and the action stays on screen on narrower windows.
+- The known-exploited catalogue shows how many entries it holds, when it was last refreshed and, if the last refresh failed, why and what to check. **Refresh KEV now** runs it on demand.
+
+**Roles can use their own pages.** A Patch Admin can now open and save Update Options and WinGet from Settings; before, only Overview and Help worked for that role. It reads and saves only the update-policy sections, so it still cannot change sign-in, trust or the rest of the configuration, and every save is recorded in the audit log. A Standard Admin can now open Deploy and see the enrollment status it needs.
+
+**Clearer logs and saves.** An agent report whose update failed now appears in Agent Logs as an error with its cause and next step instead of "Report received: status=Success". Saving a setting section that EndpointOps does not know is refused with a plain message instead of being stored (and later stopping the configurator from opening the file). Uploading a signed trust approval no longer shows a "failed:4" nudge result when the server picked the file up as normal.
+
+**Safer agent updates.**
+- A staged rollout that you halt now keeps the build back from every endpoint instead of releasing it to all of them.
+- An update that fails on an endpoint is now recorded with a plain cause and next step. Three failures pause the rollout, and widening a ring that has failures asks you to confirm first.
+- Approved fleet jobs are now applied. A permissions problem had left them unread.
+- The staged rollout and Pause all updates dialogs read the server each time they open, so they no longer show an earlier "No staged rollout is active" while one is running. If the read fails they say so and mark what they show as possibly out of date.
+- Finished update and uninstall jobs clear themselves, and the Overview shows what is still in flight.
+- Starting a rollout while one is running, or with a version the server cannot offer, is refused.
+
+**Updates keep your allowlist.** Toolkit updates now add any new operations to the privileged helper's allowlist without changing entries you have tightened, so a server upgraded in place no longer needs a manual edit. The first time the Core starts after such an upgrade it also asks the maintenance broker to add them, so no step on the server is needed.
+
+**Dependency update runs again.** Starting a dependency update from the Core was refused with "Operation field is missing or blank". It is queued correctly now. A request skipped because a maintenance run finished a few minutes earlier is no longer reported as a failed run; the status page says it was skipped for the cooldown and when to ask again.
+
+**Status colours match the state.** Counts of zero are no longer drawn as alarms, the This server row waits for its checks before it shows a colour, and nothing shows green until it has been checked.
+
+**Guided setup lists every wizard.** The menu now includes each Set up Core step, the diagnostic wizard and the log destination setup, and shows why a wizard is unavailable instead of hiding it.
+
+**Reorder pinned pages.** Drag a pinned page, or use the move buttons or Alt with the arrow keys. The order is saved to your account.
+
+**Consistent dialogs and a tidier layout.** Every dialog now has one of three widths, a Close button and a single main action. Rail headings stay on one line, empty pages say why and what to do, and cards line up.
+
+**Install-folder warning.** The agent no longer logs a critical message when its install folder was repaired. A folder under a user profile or OneDrive gets one warning a day that says how to move it.
+
+**Rotate your signing key from the browser.** To replace a trusted signing key, open the Conform Signer and choose **Approve a key change**. It signs the request with your current key and you upload the file in the **Signing key** step. The server checks the signature itself against the key it already trusts, so no one has to log in to the server. The approval expires within the hour and works once.
+
+**Trust your first key at install.** The installer can ask for the Conform Signer's key fingerprint. If you give it one, the first key you trust from the setup wizard is accepted automatically when its fingerprint matches. On a server that is already installed, run `sudo bash /opt/endpointops-app/Server/pin-conform-signer-fingerprint.sh <fingerprint>` once. Leave it out and the first key is approved on the server console as before.
+
+**Simpler console approval.** The approval command no longer has a placeholder to fill in and uses the account you are logged in with. If a request was skipped, the wizard now says why and what to do.
+
+**Approved requests are no longer skipped.** A trust request approved within 15 minutes of another maintenance run was skipped and used up. Trust and fleet-job requests that a person has approved now run straight away.
+
+**Release key shows as trusted.** Core Status no longer reports the toolkit update trust file as empty when it holds the EndpointOps release key.
+
+**A cache node can no longer sit unpinned without telling you.** A node only works for cache management once this server has pinned its certificate. Cache & proxy nodes now marks any node that is not trusted yet, in plain words, with **Fetch & pin now** next to it, the node's own dialog opens with the same button at the top instead of under Deep Dive, and Needs attention and the server health band list the node until it is pinned. The Add a cache node wizard ends with a **Trust the node** step: a node installed over SSH is pinned for you, and a downloaded package is pinned from the same dialog once you have run install-example.sh. When the server refuses a cache call, the panels now say whether the node is not pinned, its certificate changed, or it rejected the management token, and offer the fix, instead of showing a bare 403.
+
+**Upgrading.** Update as usual, then run the installer again so the server accepts the new operation, and download the new Conform Signer.
+
 ## v26.12.13 - Updates work on a fresh install, and a simpler setup
 
 *12 December 2026*

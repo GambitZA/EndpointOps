@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-skin="bridge">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,8 +10,6 @@
 <link rel="shortcut icon" href="/favicon.ico" />
 <!-- Applied before first paint to avoid a dark/light flash; uses the same 'eu-theme' key as Core. -->
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('eu-theme')||'dark';}catch(e){}</script>
-<!-- Skin applied before first paint from the 'eu-skin' key: 'default' and 'deadreckoning' are kept, anything else falls back to Bridge. -->
-<script>try{var s=localStorage.getItem('eu-skin');document.documentElement.dataset.skin=(s==='deadreckoning'||s==='default')?s:'bridge';}catch(e){document.documentElement.dataset.skin='bridge';}</script>
 <style>
 /* Inter, self-hosted (SIL OFL, Assets/fonts/OFL.txt): Latin subsets, variable weight, so one file covers every weight.
    font-display:swap so a slow font never blocks first paint. */
@@ -51,59 +49,6 @@ button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-i
 .codeInput{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;font-size:20px;letter-spacing:.3em;text-align:center}
 .backupCodes{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;font-size:13px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
 .warnNote{background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.28);color:#fde68a;border-radius:8px;padding:8px 10px;margin:10px 0;font-size:12px;line-height:1.4}
-/* ===========================================================================
-   SKIN: Dead Reckoning (sign-in page)
-
-   Scoped to :root[data-skin="deadreckoning"], selected by the bootstrap in the
-   head from the 'eu-skin' key. With another skin selected this block is inert.
-
-   Chrome is held at zero hue so the only colour on screen is a status: a
-   failed sign-in reads as the one red thing on the page.
-   =========================================================================== */
-:root[data-skin="deadreckoning"]:not([data-theme="light"]){
-  color-scheme:dark;
-  --bg:#0d0d0d;--surface:#141414;--surface2:#1a1a1a;--surface3:#242424;
-  --text:#f0f0f0;--muted:#a0a0a0;--line:#282828;--line2:#3a3a3a;
-  --accent:#f0f0f0;--onaccent:#0d0d0d;
-  --good:#1f9e7e;--warn:#b5851c;--bad:#dd3f60;
-  --good-ink:#45c9a4;--warn-ink:#e0ab3e;--bad-ink:#f4788f;
-  --good-bg:rgba(31,158,126,.13);--good-ed:rgba(31,158,126,.38);
-  --warn-bg:rgba(181,133,28,.15);--warn-ed:rgba(181,133,28,.40);
-  --bad-bg:rgba(221,63,96,.14);--bad-ed:rgba(221,63,96,.44);
-  --focus-ring:0 0 0 3px rgba(240,240,240,.14);
-  --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-}
-:root[data-skin="deadreckoning"][data-theme="light"]{
-  color-scheme:light;
-  --bg:#f2f2f2;--surface:#ffffff;--surface2:#fafafa;--surface3:#f0f0f0;
-  --text:#141414;--muted:#565656;--line:#e2e2e2;--line2:#cbcbcb;
-  --accent:#141414;--onaccent:#ffffff;
-  --good:#0b7a5e;--warn:#9c6b00;--bad:#b3123c;
-  --good-ink:#07604a;--warn-ink:#7d5600;--bad-ink:#980f33;
-  --good-bg:rgba(11,122,94,.10);--good-ed:rgba(11,122,94,.32);
-  --warn-bg:rgba(156,107,0,.10);--warn-ed:rgba(156,107,0,.34);
-  --bad-bg:rgba(179,18,60,.09);--bad-ed:rgba(179,18,60,.34);
-  --focus-ring:0 0 0 3px rgba(20,20,20,.12);
-  --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-}
-:root[data-skin="deadreckoning"] body{background:var(--bg)}
-:root[data-skin="deadreckoning"] .hero{background:var(--surface);
-  border-right-color:var(--line)}
-:root[data-skin="deadreckoning"] .card{background:var(--surface);border-color:var(--line);
-  box-shadow:none}
-:root[data-skin="deadreckoning"] .trustCard{background:var(--surface2);border-color:var(--line)}
-:root[data-skin="deadreckoning"] button.primary{background:var(--accent);
-  border-color:var(--accent);color:var(--onaccent);font-weight:600}
-:root[data-skin="deadreckoning"] button:hover{border-color:var(--line2)}
-:root[data-skin="deadreckoning"] input:focus,
-:root[data-skin="deadreckoning"] select:focus{border-color:var(--line2);
-  box-shadow:var(--focus-ring)}
-:root[data-skin="deadreckoning"] .status.good{background:var(--good-bg);
-  border-color:var(--good-ed);color:var(--good-ink)}
-:root[data-skin="deadreckoning"] .status.bad{background:var(--bad-bg);
-  border-color:var(--bad-ed);color:var(--bad-ink)}
-:root[data-skin="deadreckoning"] .warnNote{background:var(--warn-bg);
-  border-color:var(--warn-ed);color:var(--warn-ink)}
 /* --- login hero --- */
 :root{--hero-panel:#0d0d0f;--hero-ln:#232329;--hero-ln2:#32323a;
   --hero-t0:#f4f4f7;--hero-t1:#a0a0aa;--hero-t2:#6a6a74;
@@ -215,13 +160,12 @@ button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-i
 /* ===========================================================================
    SKIN: Bridge (sign-in page)
 
-   Scoped to :root[data-skin="bridge"], the same attribute Core uses, so with
-   another skin selected this block is inert. Same tokens as the console:
+   The sign-in page is Bridge only: <html data-skin="bridge"> is static and the
+   rules below are scoped to it. Same tokens as the console:
    flat surfaces, hairline borders, 12px type, no shadows. The hero keeps the
    product's own artwork; only the sign-in side and the surrounding bars
    change.
    =========================================================================== */
-.bTop,.bFoot{display:none}
 :root[data-skin="bridge"]{--surface:#212124;--surface2:#28282b;--line:#38383c;--hair:rgba(255,255,255,.075);
   --line2:#7d7d85;--faint:#9e9ea4;--accent:#2563eb;--accent2:#1d4ed8;--link:#6ca2f9;--ring:#8ab4ff;
   --mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
@@ -236,6 +180,8 @@ button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-i
   border-bottom:1px solid var(--hair);font-size:13px;font-weight:600;letter-spacing:.01em}
 :root[data-skin="bridge"] .bTop svg{width:22px;height:22px;flex:none}
 :root[data-skin="bridge"] .bTop i{font-style:normal;color:var(--muted);font-weight:400}
+:root[data-skin="bridge"] .bTop .bTheme{margin-left:auto;width:auto;min-width:32px;padding:0 8px;border:1px solid var(--line2);background:var(--surface2);color:var(--text);cursor:pointer;font-size:14px}
+:root[data-skin="bridge"] .bTop .bTheme:hover{border-color:var(--ring)}
 :root[data-skin="bridge"] .bFoot{grid-area:foot;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;
   border-top:1px solid var(--hair);font:11px var(--mono);color:var(--faint)}
 :root[data-skin="bridge"] .hero{grid-area:hero;min-width:0;min-height:0;overflow:auto;border-right-color:var(--hair)}
@@ -269,7 +215,7 @@ button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-i
 </style>
 </head>
 <body>
-  <header class="bTop"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#b2b5bb" d="M32 3.2c-3 2.8-10 7-20.2 9.4-1.1.3-1.8 1.2-1.8 2.4v17c0 10 14 23 22 27c8-4 22-17 22-27V15c0-1.2-.7-2.1-1.8-2.4C42 10.2 35 6 32 3.2Z"/><path fill="#021e62" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2 5.8-3.4 17.6-14.6 17.6-23.2v-15c-8.5-2.1-14.6-5.6-17.6-8Z"/><path fill="#2479d2" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2Z"/></svg><span>EndpointOps</span><i>/</i><span>Sign in</span></header>
+  <header class="bTop"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#b2b5bb" d="M32 3.2c-3 2.8-10 7-20.2 9.4-1.1.3-1.8 1.2-1.8 2.4v17c0 10 14 23 22 27c8-4 22-17 22-27V15c0-1.2-.7-2.1-1.8-2.4C42 10.2 35 6 32 3.2Z"/><path fill="#021e62" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2 5.8-3.4 17.6-14.6 17.6-23.2v-15c-8.5-2.1-14.6-5.6-17.6-8Z"/><path fill="#2479d2" d="M32 8.4c-3 2.4-9.1 5.9-17.6 8v15c0 8.6 11.8 19.8 17.6 23.2Z"/></svg><span>EndpointOps</span><i>/</i><span>Sign in</span><button id="themeToggle" class="bTheme" type="button" title="Toggle light/dark mode" aria-label="Toggle light/dark mode">◐</button></header>
   <section class="hero">
     <div class="heroBody">
       <div class="lockup">
@@ -342,7 +288,7 @@ button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-i
       <p class="tagline">You define the box. <em>EndpointOps keeps everything in it.</em></p>
     </div>
 
-    <div class="imprint"><span>EndpointOps v26.12.13</span> &middot; &copy; 2026</div>
+    <div class="imprint"><span>EndpointOps v26.12.14</span> &middot; &copy; 2026</div>
   </section>
   <section class="loginPane">
   <main class="card">
@@ -391,7 +337,7 @@ button,input{min-height:38px;line-height:1.15}button{display:inline-flex;align-i
     <div id="status" class="status">Loading sign-in options...</div>
   </main>
   </section>
-  <footer class="bFoot"><span>EndpointOps v26.12.13</span></footer>
+  <footer class="bFoot"><span>EndpointOps v26.12.14</span></footer>
 <script>
 /* Vendored: QRCode for JavaScript (https://github.com/davidshimjs/qrcodejs), MIT license, Copyright (c) 2009 Kazuhiko Arase.
    Embedded verbatim so QR generation happens client-side with no external/CDN dependency. */
@@ -1119,6 +1065,7 @@ $('#backupCodesDownload').onclick=()=>{
 };
 $('#backupCodesContinue').onclick=()=>{location.href='/'};
 $('#ssoBtn').onclick=()=>{location.href='/auth/oidc/start'};
+$('#themeToggle').onclick=()=>{const r=document.documentElement,n=r.dataset.theme==='light'?'dark':'light';r.dataset.theme=n;try{localStorage.setItem('eu-theme',n)}catch(e){}};
 showStep('password');
 loadOptions();
 </script>

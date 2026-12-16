@@ -3,6 +3,11 @@ Description=EndpointOps System Maintenance Broker
 Documentation=file:/opt/endpointops-app/Server/README-Server.md
 After=network-online.target
 Wants=network-online.target
+# The broker handles one request per run and the path unit starts it again for each file left in the queue, so a burst of queued
+# requests (several skipped for the cooldown) is many quick runs. systemd's default of 5 starts in 10 s would then mark the unit
+# failed (start-limit-hit) although every run exited 0.
+StartLimitIntervalSec=120
+StartLimitBurst=60
 
 [Service]
 Type=oneshot

@@ -59,6 +59,7 @@ import ctypes
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -247,6 +248,126 @@ def build_server_registration_script(key_id: str, cert_pem: str) -> str:
         "chown root:root /etc/endpointops-privileged/conform-policy-trust.json\n"
         "chmod 644 /etc/endpointops-privileged/conform-policy-trust.json\n"
     )
+
+
+TRUST_REQUEST_TYPE = "EndpointOps.ConformTrustRequest"
+TRUST_APPROVAL_TYPE = "EndpointOps.ConformTrustApproval"
+TRUST_APPROVAL_ALGORITHM = "RSA-PKCS1v15-SHA256"
+TRUST_APPROVAL_DEFAULT_SECONDS = 900
+TRUST_APPROVAL_MAX_SECONDS = 3600
+TRUST_REQUEST_MAX_BYTES = 65536
+TRUST_APPROVAL_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+TRUST_KEY_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+TRUST_FINGERPRINT_RE = re.compile(r"^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$")
+
+
+def trust_canonical_json_bytes(value) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def trust_content_sha256(content: dict) -> str:
+    import hashlib
+
+    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def parse_trust_request(text: str) -> dict:
+    """Reads the pending request file downloaded from Core's setup wizard and returns what the operator is asked to
+    approve. The content and its hash are recomputed here from the certificate itself; nothing in the file that
+    Core filled in (the fingerprint, the hash) is believed, and a file whose own claims disagree is refused. Raises
+    ValueError with a plain cause and the next step."""
+    if not isinstance(text, str) or len(text) > TRUST_REQUEST_MAX_BYTES:
+        raise ValueError("That file is too large to be a trust request. Download the pending request from the setup wizard again.")
+    try:
+        doc = json.loads(text)
+    except Exception:
+        raise ValueError("That file is not a trust request (it is not valid JSON). Download the pending request from the setup wizard again.")
+    if not isinstance(doc, dict) or doc.get("Type") != TRUST_REQUEST_TYPE or doc.get("SchemaVersion") != 1 or doc.get("Operation") != "conform-policy-trust-pin":
+        raise ValueError("That file is not a signing-key trust request from Core. In the setup wizard's Signing key step choose Download the request, then open that file here.")
+    approval_id = doc.get("ApprovalId")
+    key_id = doc.get("KeyId")
+    pem = doc.get("CertificatePem")
+    if not isinstance(approval_id, str) or not TRUST_APPROVAL_ID_RE.match(approval_id):
+        raise ValueError("The request has no valid approval id. Download the pending request from the setup wizard again.")
+    if not isinstance(key_id, str) or not TRUST_KEY_ID_RE.match(key_id):
+        raise ValueError("The request's key name is not valid. Download the pending request from the setup wizard again.")
+    if not isinstance(pem, str) or not pem.strip() or len(pem) > 16384 or "PRIVATE KEY" in pem:
+        raise ValueError("The request does not carry one public certificate. Download the pending request from the setup wizard again.")
+    replace_existing = doc.get("ReplaceExisting")
+    replaces = doc.get("ReplacesFingerprints", [])
+    if not isinstance(replace_existing, bool) or not isinstance(replaces, list) or len(replaces) > 32 or any(not isinstance(x, str) or len(x) > 256 for x in replaces):
+        raise ValueError("The request's replacement details are not valid. Download the pending request from the setup wizard again.")
+    clean_pem = pem.strip().replace("\r\n", "\n") + "\n"
+    try:
+        fingerprint = certificate_sha256_fingerprint(clean_pem)
+    except Exception:
+        raise ValueError("The certificate in the request could not be read. Download the pending request from the setup wizard again.")
+    if doc.get("Fingerprint") is not None and str(doc.get("Fingerprint")).strip().upper() != fingerprint:
+        raise ValueError("The fingerprint written in the request is not the fingerprint of its certificate, so the file was damaged or changed. Download the pending request from the setup wizard again.")
+    content = {
+        "KeyId": key_id,
+        "CertificatePem": clean_pem,
+        "Fingerprint": fingerprint,
+        "ReplaceExisting": replace_existing,
+        "ReplacesFingerprints": sorted(str(x) for x in replaces),
+    }
+    sha256 = trust_content_sha256(content)
+    if doc.get("Sha256") is not None and str(doc.get("Sha256")).strip().lower() != sha256:
+        raise ValueError("The hash written in the request does not match its content, so the file was damaged or changed. Download the pending request from the setup wizard again.")
+    return {
+        "ApprovalId": approval_id,
+        "Content": content,
+        "Sha256": sha256,
+        "RequestedBy": str(doc.get("RequestedBy") or ""),
+        "RequestedAt": str(doc.get("RequestedAt") or ""),
+    }
+
+
+def sign_trust_approval(request: dict, private_key, signing_cert_pem: str, now=None, valid_seconds: int = TRUST_APPROVAL_DEFAULT_SECONDS) -> dict:
+    """Signs an approval of one pending trust request with the key that is trusted now. `request` is the result of
+    parse_trust_request(). The approval names the request's approval id, operation, content hash, the new key's fingerprint,
+    the fingerprint of the key that signs it and an expiry of at most an hour; the server checks every one of those against
+    the key it has pinned. Refuses to sign unless the key really belongs to the certificate, the request replaces that very
+    key, and it is not the key approving itself."""
+    import datetime
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    if not isinstance(valid_seconds, int) or valid_seconds < 60 or valid_seconds > TRUST_APPROVAL_MAX_SECONDS:
+        raise ValueError(f"An approval can be valid for 1 to {TRUST_APPROVAL_MAX_SECONDS // 60} minutes.")
+    from cryptography import x509
+
+    try:
+        cert = x509.load_pem_x509_certificate(signing_cert_pem.encode("utf-8"))
+    except Exception:
+        raise ValueError("The certificate of the key you are signing with could not be read. Choose the .crt or .pem file saved next to that key.")
+    spki = serialization.PublicFormat.SubjectPublicKeyInfo
+    der = serialization.Encoding.DER
+    if cert.public_key().public_bytes(der, spki) != private_key.public_key().public_bytes(der, spki):
+        raise ValueError("That certificate does not belong to that private key. Choose the certificate saved with the key you are signing with.")
+    signing_fingerprint = certificate_sha256_fingerprint(signing_cert_pem)
+    content = request["Content"]
+    if signing_fingerprint == content["Fingerprint"]:
+        raise ValueError("This request is for the same key you are signing with. A key cannot approve itself; choose the file of the key that is trusted on the server now.")
+    if not content["ReplaceExisting"] or signing_fingerprint not in content["ReplacesFingerprints"]:
+        raise ValueError("This request does not replace the key you are signing with, so it cannot be approved with it. Sign with the key the request says it replaces, or use the console approval on the server.")
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    approval = {
+        "Type": TRUST_APPROVAL_TYPE,
+        "SchemaVersion": 1,
+        "ApprovalId": request["ApprovalId"],
+        "Operation": "conform-policy-trust-pin",
+        "Sha256": request["Sha256"],
+        "NewFingerprint": content["Fingerprint"],
+        "SigningFingerprint": signing_fingerprint,
+        "IssuedAt": now.isoformat(timespec="seconds"),
+        "ExpiresAt": (now + datetime.timedelta(seconds=valid_seconds)).isoformat(timespec="seconds"),
+        "SignatureAlgorithm": TRUST_APPROVAL_ALGORITHM,
+    }
+    signature = private_key.sign(trust_canonical_json_bytes(approval), padding.PKCS1v15(), hashes.SHA256())
+    approval["Signature"] = base64.b64encode(signature).decode("ascii")
+    return approval
 
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -1088,6 +1209,7 @@ class SignerApp:
         footer.pack(fill="x", pady=(14, 0))
         make_button(footer, "Change settings…", self._build_setup_window).pack(side="left")
         make_button(footer, "Server registration command", self._open_registration_from_config).pack(side="left", padx=(8, 0))
+        make_button(footer, "Approve a key change…", self._approve_key_change).pack(side="left", padx=(8, 0))
 
         self.root.after(100, self._poll_queue)
 
@@ -1281,6 +1403,124 @@ class SignerApp:
         win.bind("<Escape>", lambda _e: win.destroy())
         style_titlebar(win)
         center_window(win, self.root)
+
+    # ---- Approving a key change ----------------------------------------------
+
+    def _default_trust_signing_key(self, request: dict):
+        """The key this signer holds now, when it is one of the keys the request replaces; otherwise None and the operator
+        chooses the old key's files."""
+        presented = self.presented_certificate or {}
+        cert_path = (self.cfg.get("CertificatePath") or "").strip()
+        if self.private_key is None or not cert_path or presented.get("certificateSha256") not in request["Content"]["ReplacesFingerprints"]:
+            return None
+        return self.private_key, presented["certificatePem"]
+
+    def _approve_key_change(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Open the pending request downloaded from Core", filetypes=[("Trust request", "*.json"), ("All files", "*.*")])
+        if not path:
+            return
+        try:
+            request = parse_trust_request(Path(path).read_text(encoding="utf-8"))
+        except ValueError as exc:
+            show_notice(self.root, "That request cannot be used", str(exc))
+            return
+        except OSError:
+            show_notice(self.root, "That file could not be read", "The file could not be opened. Download the pending request from Core's setup wizard again and choose the new file.")
+            return
+        self._show_trust_approval(request)
+
+    def _show_trust_approval(self, request: dict):
+        content = request["Content"]
+        chosen = {"key": None, "pem": ""}
+        default = self._default_trust_signing_key(request)
+        if default:
+            chosen["key"], chosen["pem"] = default
+
+        win = tk.Toplevel(self.root)
+        win.title("Approve a signing-key change?")
+        win.configure(bg=P["bg"])
+        win.attributes("-topmost", True)
+        win.resizable(False, False)
+        make_header(win).pack(fill="x")
+        frm = tk.Frame(win, bg=P["bg"], padx=24, pady=20)
+        frm.pack(fill="both", expand=True)
+        tk.Label(frm, text="Approve this signing-key change?", bg=P["bg"], fg=P["text"], font=font(16, "bold")).pack(anchor="w")
+        tk.Label(frm, text="Your Core server asks to trust a new signing key and stop trusting the one named below.", bg=P["bg"], fg=P["muted"], font=font(10), wraplength=560, justify="left").pack(anchor="w", pady=(2, 14))
+        details = make_card(frm, padx=16, pady=10)
+        details.pack(fill="x")
+        make_kv(details.body, [
+            ("New key name", content["KeyId"], True),
+            ("New key fingerprint", content["Fingerprint"], True),
+            ("Stops trusting", "\n".join(content["ReplacesFingerprints"]) or "(nothing)", True),
+            ("Requested by", request["RequestedBy"] or "(unknown)"),
+            ("Requested at", request["RequestedAt"] or "(unknown)", True),
+        ], label_width=20).pack(fill="x")
+
+        key_label = tk.StringVar()
+        error_var = tk.StringVar()
+
+        def refresh_key_label():
+            key_label.set("Signing with the key this signer holds." if chosen["key"] is not None else "Choose the old key (the one the server trusts now) to sign with.")
+
+        refresh_key_label()
+        tk.Label(frm, textvariable=key_label, bg=P["bg"], fg=P["text"], font=font(10), wraplength=560, justify="left").pack(anchor="w", pady=(14, 0))
+
+        def choose_old_key():
+            key_path = filedialog.askopenfilename(parent=win, title="Choose the old private key (the one trusted on the server now)", filetypes=[("Private key", "*.pem *.key"), ("All files", "*.*")])
+            if not key_path:
+                return
+            cert_path = filedialog.askopenfilename(parent=win, title="Choose the certificate saved with that key", filetypes=[("Certificate", "*.crt *.cer *.pem"), ("All files", "*.*")])
+            if not cert_path:
+                return
+            try:
+                chosen["key"] = load_private_key(Path(key_path))
+                chosen["pem"] = Path(cert_path).read_text(encoding="utf-8")
+                error_var.set("")
+            except Exception:
+                chosen["key"], chosen["pem"] = None, ""
+                error_var.set("That key or certificate could not be read. Check the passphrase and that you chose the old key's own files, then try again.")
+            refresh_key_label()
+
+        warn_fill = mix(P["bad"], P["bg"], 0.14)
+        warning = make_card(frm, fill=warn_fill, outline=mix(P["bad"], P["bg"], 0.45), padx=14, pady=10)
+        warning.pack(fill="x", pady=(14, 0))
+        tk.Label(warning.body, bg=warn_fill, fg=P["text"], font=font(10), justify="left", wraplength=560,
+                 text="Only approve this if you just asked for it in Core's setup wizard and the new key fingerprint above is the one your new signer shows. "
+                      "Once approved, policies signed with the old key stop being accepted by your server.").pack(anchor="w")
+        tk.Label(frm, textvariable=error_var, bg=P["bg"], fg=P["bad"], font=font(10), wraplength=560, justify="left").pack(anchor="w", pady=(8, 0))
+
+        def approve():
+            if chosen["key"] is None:
+                error_var.set("Choose the old key first, using Choose the old key.")
+                return
+            try:
+                approval = sign_trust_approval(request, chosen["key"], chosen["pem"])
+            except ValueError as exc:
+                error_var.set(str(exc))
+                return
+            except Exception:
+                error_var.set("The approval could not be signed. Check that you chose the old key's own files and try again.")
+                return
+            out = filedialog.asksaveasfilename(parent=win, title="Save the signed approval", defaultextension=".json", initialfile=f"conform-trust-approval-{request['ApprovalId']}.json", filetypes=[("Signed approval", "*.json")])
+            if not out:
+                return
+            try:
+                Path(out).write_text(json.dumps(approval, indent=2) + "\n", encoding="utf-8")
+            except OSError:
+                error_var.set("The file could not be saved there. Choose another folder.")
+                return
+            win.destroy()
+            show_notice(self.root, "Approval saved", f"Saved {Path(out).name}. In Core's setup wizard, Signing key step, choose Upload the signed approval and select this file. It is valid for 15 minutes.")
+
+        btns = tk.Frame(frm, bg=P["bg"])
+        btns.pack(fill="x", pady=(14, 0))
+        make_button(btns, "Approve and save…", approve, "primary").pack(side="right")
+        make_button(btns, "Cancel", win.destroy).pack(side="right", padx=(0, 8))
+        make_button(btns, "Choose the old key…", choose_old_key).pack(side="left")
+        win.bind("<Escape>", lambda _e: win.destroy())
+        style_titlebar(win)
+        center_window(win, self.root)
+        win.grab_set()
 
     # ---- Confirmation dialog -------------------------------------------------
 

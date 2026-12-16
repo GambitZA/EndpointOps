@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -680,6 +681,22 @@ VULNERABILITY_FINDINGS_ADDED_COLUMNS = [
     ("candidate_version", "TEXT"),
 ]
 
+# The identity the engine resolved for each software product, and why. identity_status is one of: curated (an administrator's
+# row), auto (resolved by the engine), candidate (a lookup could not finish and is being retried), unmapped (looked for and not
+# found, rechecked later), excluded (not an application with its own vulnerability feed), no-version (the agent reported no
+# version and none could be read from the name). identity_cause and identity_next_action are plain language for the console.
+SOFTWARE_PRODUCTS_ADDED_COLUMNS = [
+    ("publisher", "TEXT NOT NULL DEFAULT ''"),
+    ("identity_source", "TEXT NOT NULL DEFAULT ''"),
+    ("identity_confidence", "REAL"),
+    ("identity_best_guess", "TEXT NOT NULL DEFAULT ''"),
+    ("identity_cause", "TEXT NOT NULL DEFAULT ''"),
+    ("identity_next_action", "TEXT NOT NULL DEFAULT ''"),
+    ("identity_attempts", "INTEGER NOT NULL DEFAULT 0"),
+    ("identity_next_attempt_at", "TEXT NOT NULL DEFAULT ''"),
+    ("catalogue_id", "TEXT NOT NULL DEFAULT ''"),
+]
+
 # conformance_history.open_cases: open Conform cases on that day. Nullable on purpose: rows written before this column
 # existed, and days when the count could not be read, are NULL ("no data"), never 0.
 CONFORMANCE_HISTORY_ADDED_COLUMNS = [
@@ -984,6 +1001,10 @@ def ensure_schema(paths: Dict[str, Path]) -> None:
         for column_name, column_type in VULNERABILITY_FINDINGS_ADDED_COLUMNS:
             if column_name not in existing_findings_columns:
                 _add_column_tolerating_a_concurrent_add(conn, "vulnerability_findings", column_name, column_type)
+        existing_software_columns = {row["name"] for row in conn.execute("PRAGMA table_info(software_products)").fetchall()}
+        for column_name, column_type in SOFTWARE_PRODUCTS_ADDED_COLUMNS:
+            if column_name not in existing_software_columns:
+                _add_column_tolerating_a_concurrent_add(conn, "software_products", column_name, column_type)
         existing_conf_columns = {row["name"] for row in conn.execute("PRAGMA table_info(conformance_history)").fetchall()}
         for column_name, column_type in CONFORMANCE_HISTORY_ADDED_COLUMNS:
             if column_name not in existing_conf_columns:
@@ -2303,11 +2324,54 @@ def kev_catalog_status(paths: Dict[str, Path]) -> Dict[str, Any]:
             "SUM(CASE WHEN known_ransomware = 1 THEN 1 ELSE 0 END) AS ransomware FROM kev_catalog"
         ).fetchone()
     data = dict(row) if row else {}
+    state = read_run_state(paths, "kev-refresh")
     return {
         "Entries": int(data.get("entries") or 0),
         "FetchedAt": data.get("fetched_at"),
         "RansomwareEntries": int(data.get("ransomware") or 0),
+        # What the last refresh attempt did, so a catalogue that has quietly stopped updating shows its cause. Empty until
+        # the refresh job has run once with this version.
+        "LastAttemptAt": state.get("EndedAt") or state.get("StartedAt") or "",
+        "LastResult": state.get("State") or "",
+        "LastError": state.get("Error") or "",
     }
+
+
+RUN_STATE_NAMES = ("scan", "kb-sync", "kev-refresh")
+
+
+def run_state_path(paths: Dict[str, Path], name: str) -> Path:
+    if name not in RUN_STATE_NAMES:
+        raise ValueError(f"Unknown run state: {name}")
+    return Path(paths["data_dir"]) / f"vuln-run-{name}.json"
+
+
+def read_run_state(paths: Dict[str, Path], name: str) -> Dict[str, Any]:
+    """The last queued, started or finished run of one vulnerability job (scan, knowledge-base sync, KEV refresh): State is
+    queued, running, ok or failed, with the times and, for a failure, the cause. {} when it has never been recorded."""
+    try:
+        doc = json.loads(run_state_path(paths, name).read_text(encoding="utf-8"))
+        return doc if isinstance(doc, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_run_state(paths: Dict[str, Path], name: str, state: Dict[str, Any], merge: bool = True) -> None:
+    """Best effort: a job must never fail because its progress could not be recorded."""
+    try:
+        target = run_state_path(paths, name)
+        doc = dict(read_run_state(paths, name)) if merge else {}
+        doc.update(state)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+        tmp.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o640)
+        except OSError:
+            pass
+        os.replace(tmp, target)
+    except Exception:
+        pass
 
 
 def replace_package_catalog_for_source(paths: Dict[str, Path], source: str, rows: List[Dict[str, Any]]) -> int:
@@ -3375,7 +3439,7 @@ def list_vulnerability_details_missing_fixed_versions(paths: Dict[str, Path]) ->
     OSV detail object, the affected[]/ranges[] fix-version data was
     discarded after use the first time."""
     with get_connection(paths) as conn:
-        rows = conn.execute("SELECT vuln_id FROM vulnerability_details WHERE fixed_versions_json IS NULL").fetchall()
+        rows = conn.execute("SELECT vuln_id FROM vulnerability_details WHERE fixed_versions_json IS NULL AND vuln_id NOT IN (SELECT cve_id FROM vuln_kb_cves)").fetchall()
         return [dict(r) for r in rows]
 
 
@@ -3458,6 +3522,18 @@ def replace_msrc_catalog_entries_for_month(paths: Dict[str, Path], month: str, e
                 """,
                 rows,
             )
+
+
+def msrc_windows_product_fixed_builds(paths: Dict[str, Path]) -> List[Dict[str, Any]]:
+    """Every Windows product name in the cached MSRC catalogue with each distinct fixed build it carries and how many
+    rows name it. The server derives which build number belongs to which product from this, so a new Windows release is
+    matched as soon as Microsoft lists it."""
+    with get_connection(paths) as conn:
+        rows = conn.execute(
+            "SELECT product_name, fixed_build, COUNT(*) AS n FROM msrc_patch_catalog "
+            "WHERE product_name LIKE 'Windows%' AND fixed_build LIKE '10.0.%' GROUP BY product_name, fixed_build"
+        ).fetchall()
+        return [dict(r) for r in rows]
 
 
 def query_msrc_catalog_for_product_name(paths: Dict[str, Path], product_name: str) -> List[Dict[str, Any]]:
@@ -3560,31 +3636,32 @@ def sync_software_inventory(paths: Dict[str, Path], snapshot: List[Dict[str, Any
         if key:
             wanted[key] = item
     with get_connection(paths) as conn:
-        products = {r["name_key"]: r for r in conn.execute("SELECT name_key, display_name, platform, endpoint_count FROM software_products").fetchall()}
+        products = {r["name_key"]: r for r in conn.execute("SELECT name_key, display_name, platform, endpoint_count, publisher FROM software_products").fetchall()}
         versions: Dict[str, Dict[str, Any]] = {}
         for r in conn.execute("SELECT name_key, version, endpoint_count FROM software_product_versions").fetchall():
             versions.setdefault(r["name_key"], {})[r["version"]] = r["endpoint_count"]
         for key, item in wanted.items():
             display = _clean(item.get("display_name")) or key
             platform = _clean(item.get("platform"))
+            publisher = _clean(item.get("publisher"))[:200]
             count = int(item.get("endpoint_count") or 0)
             row = products.get(key)
             if row is None:
                 conn.execute(
-                    "INSERT INTO software_products (name_key, display_name, platform, endpoint_count, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (key, display, platform, count, seen_at, seen_at),
+                    "INSERT INTO software_products (name_key, display_name, platform, endpoint_count, first_seen_at, last_seen_at, publisher) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (key, display, platform, count, seen_at, seen_at, publisher),
                 )
                 counts["products_added"] += 1
-            elif row["endpoint_count"] != count or row["display_name"] != display or row["platform"] != platform:
+            elif row["endpoint_count"] != count or row["display_name"] != display or row["platform"] != platform or (publisher and row["publisher"] != publisher):
                 conn.execute(
-                    "UPDATE software_products SET display_name = ?, platform = ?, endpoint_count = ?, last_seen_at = ? WHERE name_key = ?",
-                    (display, platform, count, seen_at, key),
+                    "UPDATE software_products SET display_name = ?, platform = ?, endpoint_count = ?, last_seen_at = ?, publisher = CASE WHEN ? != '' THEN ? ELSE publisher END WHERE name_key = ?",
+                    (display, platform, count, seen_at, publisher, publisher, key),
                 )
                 counts["rows_updated"] += 1
             else:
                 counts["unchanged"] += 1
             have = versions.get(key, {})
-            current = {_clean(v): int(c) for v, c in (item.get("versions") or {}).items() if _clean(v)}
+            current = {_clean(v): int(c) for v, c in (item.get("versions") or {}).items()}
             for version, vcount in current.items():
                 if version not in have:
                     conn.execute(
@@ -3648,6 +3725,85 @@ def set_software_product_identities(paths: Dict[str, Path], identities: List[Tup
     return changed
 
 
+def _suggestion_name(suggestion: Any) -> str:
+    """'vendor:product' of the closest dictionary candidate the engine found but was not sure enough to accept."""
+    if isinstance(suggestion, dict) and suggestion.get("vendor") and suggestion.get("product"):
+        return f"{_clean(suggestion['vendor'])}:{_clean(suggestion['product'])}"
+    return ""
+
+
+_CLOSEST_IN_CAUSE = re.compile(r"closest NVD product is ([^\s:()]+:[^\s()]+) \((\d{1,3})% match\)")
+
+
+def unresolved_best_guess(row: Dict[str, Any]) -> Tuple[str, Optional[float]]:
+    """The closest NVD product for an unresolved software row and how sure the engine was, from one source for both the
+    'Closest match' and 'Why not identified' columns. The stored guess wins; a row written before the guess was stored
+    carries it only inside its cause sentence, so it is read from there rather than shown as 'no close match'."""
+    guess = _clean(row.get("identity_best_guess"))
+    confidence = row.get("identity_confidence")
+    if not guess:
+        found = _CLOSEST_IN_CAUSE.search(_clean(row.get("identity_cause")))
+        if found:
+            guess = found.group(1)
+            if confidence in (None, ""):
+                confidence = int(found.group(2)) / 100.0
+    return guess, (confidence if guess else None)
+
+
+def set_software_product_resolution(paths: Dict[str, Path], name_key: str, decision: Dict[str, Any]) -> bool:
+    """Writes the outcome of one identity resolution: the identity, where it came from, how sure the engine is, and for a
+    product that could not be resolved the plain-language cause and next action, plus the retry bookkeeping. Returns True
+    if anything changed."""
+    name_key = _clean(name_key)
+    if not name_key:
+        return False
+    values = {
+        "cpe_vendor": _clean(decision.get("vendor")), "cpe_product": _clean(decision.get("product")),
+        "identity_status": _clean(decision.get("status")) or "unmapped", "identity_source": _clean(decision.get("source")),
+        "identity_confidence": decision.get("confidence"), "identity_cause": _clean(decision.get("cause"))[:600],
+        "identity_next_action": _clean(decision.get("next_action"))[:600], "identity_attempts": int(decision.get("attempts") or 0),
+        "identity_next_attempt_at": _clean(decision.get("next_attempt_at")), "catalogue_id": _clean(decision.get("catalogue_id")),
+        "identity_best_guess": _clean(decision.get("best_guess")) or _suggestion_name(decision.get("suggestion")),
+    }
+    with get_connection(paths) as conn:
+        row = conn.execute("SELECT * FROM software_products WHERE name_key = ?", (name_key,)).fetchone()
+        if row is None:
+            return False
+        if all(row[k] == v for k, v in values.items()):
+            return False
+        conn.execute(
+            "UPDATE software_products SET " + ", ".join(f"{k} = ?" for k in values) + " WHERE name_key = ?",
+            list(values.values()) + [name_key],
+        )
+        return True
+
+
+def software_identity_map(paths: Dict[str, Path]) -> Dict[str, Dict[str, Any]]:
+    """name_key -> identity row for every product, for the scan to resolve an installed entry to its CPE identity."""
+    with get_connection(paths) as conn:
+        return {r["name_key"]: dict(r) for r in conn.execute("SELECT * FROM software_products").fetchall()}
+
+
+def list_unresolved_software(paths: Dict[str, Path], limit: int = 50) -> List[Dict[str, Any]]:
+    """Products present in the estate that the engine could not identify or version, with the cause and next action,
+    most widely installed first."""
+    with get_connection(paths) as conn:
+        rows = conn.execute(
+            "SELECT name_key, display_name, publisher, identity_status, identity_cause, identity_next_action, identity_confidence, identity_best_guess, "
+            "identity_attempts, identity_next_attempt_at, endpoint_count FROM software_products "
+            "WHERE endpoint_count > 0 AND identity_status IN ('candidate', 'unmapped', 'no-match', 'no-version') "
+            "ORDER BY endpoint_count DESC, name_key LIMIT ?", (max(1, int(limit)),)).fetchall()
+        return [dict(r) for r in rows]
+
+
+def list_excluded_software(paths: Dict[str, Path], limit: int = 200) -> List[Dict[str, Any]]:
+    with get_connection(paths) as conn:
+        rows = conn.execute(
+            "SELECT name_key, display_name, publisher, identity_cause, identity_next_action, endpoint_count FROM software_products "
+            "WHERE endpoint_count > 0 AND identity_status = 'excluded' ORDER BY endpoint_count DESC, name_key LIMIT ?", (max(1, int(limit)),)).fetchall()
+        return [dict(r) for r in rows]
+
+
 def list_software_products(paths: Dict[str, Path], identity_status: Optional[str] = None, only_present: bool = False) -> List[Dict[str, Any]]:
     clauses, args = [], []
     if identity_status:
@@ -3673,7 +3829,7 @@ def identified_cpe_products(paths: Dict[str, Path]) -> List[Dict[str, Any]]:
     with get_connection(paths) as conn:
         rows = conn.execute(
             "SELECT cpe_vendor, cpe_product, COUNT(*) AS inventory_entries, SUM(endpoint_count) AS endpoint_count "
-            "FROM software_products WHERE identity_status = 'curated' AND cpe_vendor != '' AND cpe_product != '' AND endpoint_count > 0 "
+            "FROM software_products WHERE identity_status IN ('curated', 'auto') AND cpe_vendor != '' AND cpe_product != '' AND endpoint_count > 0 "
             "GROUP BY cpe_vendor, cpe_product ORDER BY endpoint_count DESC, cpe_vendor, cpe_product"
         ).fetchall()
         return [dict(r) for r in rows]
@@ -3762,8 +3918,12 @@ def list_vuln_kb_ranges(paths: Dict[str, Path], cpe_vendor: str, cpe_product: st
     with get_connection(paths) as conn:
         for r in conn.execute("SELECT cve_id FROM vuln_kb_cves WHERE cpe_vendor = ? AND cpe_product = ? ORDER BY cve_id", (cpe_vendor, cpe_product)).fetchall():
             grouped[r["cve_id"]] = []
+        descriptions = {r["cve_id"]: r["description"] for r in conn.execute(
+            "SELECT cve_id, description FROM vuln_kb_cves WHERE cpe_vendor = ? AND cpe_product = ?", (cpe_vendor, cpe_product)).fetchall()}
         for r in conn.execute("SELECT * FROM vuln_kb_ranges WHERE cpe_vendor = ? AND cpe_product = ? ORDER BY id", (cpe_vendor, cpe_product)).fetchall():
-            grouped.setdefault(r["cve_id"], []).append(dict(r))
+            row = dict(r)
+            row["description"] = descriptions.get(r["cve_id"], "")
+            grouped.setdefault(r["cve_id"], []).append(row)
     return grouped
 
 
@@ -4131,20 +4291,31 @@ def resolution_case_summary(paths: Dict[str, Path], domain: str, limit: int = 20
 def software_coverage(paths: Dict[str, Path]) -> Dict[str, int]:
     """How much of the estate's software the engine can speak about. A product
     is assessed only when it is identified AND its range cache has synced at
-    least once; everything else is reported as not assessed rather than clean."""
+    least once; everything else is reported as not assessed rather than clean.
+
+    Components that are not applications with their own vulnerability feed (SDK pieces, drivers) are counted apart as
+    out_of_scope and are not part of products, so a fully assessed estate reads as complete. identified counts both an
+    administrator's mappings and the engine's own; pending_identity is what is still being retried; unmapped is what
+    was looked for and not found; unversioned is software whose version could not be learned."""
     with get_connection(paths) as conn:
         def one(sql: str) -> int:
             return int(conn.execute(sql).fetchone()["n"])
         present = "endpoint_count > 0"
+        assessable = f"{present} AND identity_status != 'excluded'"
         return {
-            "products": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {present}"),
-            "identified": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {present} AND identity_status = 'curated'"),
-            "pending_identity": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {present} AND identity_status = 'candidate'"),
-            "unmapped": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {present} AND identity_status IN ('unmapped', 'no-match')"),
+            "products": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable}"),
+            "identified": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status IN ('curated', 'auto')"),
+            "identified_auto": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status = 'auto'"),
+            "identified_curated": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status = 'curated'"),
+            "auto_identified": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status = 'auto'"),
+            "pending_identity": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status = 'candidate'"),
+            "unmapped": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status IN ('unmapped', 'no-match')"),
+            "unversioned": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {assessable} AND identity_status = 'no-version'"),
+            "out_of_scope": one(f"SELECT COUNT(*) AS n FROM software_products WHERE {present} AND identity_status = 'excluded'"),
             "assessed": one(
                 "SELECT COUNT(*) AS n FROM software_products p JOIN vuln_kb_products k "
                 "ON k.cpe_vendor = p.cpe_vendor AND k.cpe_product = p.cpe_product "
-                "WHERE p.endpoint_count > 0 AND p.identity_status = 'curated' AND k.last_synced_at IS NOT NULL"
+                "WHERE p.endpoint_count > 0 AND p.identity_status IN ('curated', 'auto') AND k.last_synced_at IS NOT NULL"
             ),
         }
 

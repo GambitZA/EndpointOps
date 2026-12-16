@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import copy
 import csv
 import difflib
@@ -56,7 +57,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.13"
+VERSION = "26.12.14"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -76,6 +77,7 @@ import endpointops_script_scan
 import endpointops_script_library
 import endpointops_diagrams
 import endpointops_vulnkb
+import endpointops_vulnidentity
 import endpointops_resolution_components
 import endpointops_resolution_signals
 import endpointops_expiry_radar
@@ -130,9 +132,11 @@ NAV_TAB_AUTHZ: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "vulnerabilities": ("/api/admin/vulnerabilities/by-cve", ("operator", "deployer", "viewer")),
     # The fleet CSV/PDF routes carry no role gate of their own, so this tab is gated on the inventory route whose
     # data it reports on.
-    "reports": ("/api/admin/standard/status", ("operator", "deployer", "viewer")),
-    "attention": ("/api/admin/standard/status", ("operator", "deployer", "viewer")),
-    "endpoints": ("/api/admin/standard/status", ("operator", "deployer", "viewer")),
+    # Standard Admin may read /api/admin/standard/status (the Deploy page needs it) but not the rest of the fleet-read set, so these
+    # pages, which also read agent logs and per-endpoint detail, are anchored on the narrower agent-logs route.
+    "reports": ("/api/admin/standard/agent-logs", ("operator", "deployer", "viewer")),
+    "attention": ("/api/admin/standard/agent-logs", ("operator", "deployer", "viewer")),
+    "endpoints": ("/api/admin/standard/agent-logs", ("operator", "deployer", "viewer")),
     "agentlogs": ("/api/admin/standard/agent-logs", ("operator", "deployer", "viewer")),
     "tagmanagement": ("/api/admin/standard/endpoint/tags", ("operator", "standardadmin", "deployer")),
     # Read roles only. Revealing a key needs the narrower reveal set, and the
@@ -151,8 +155,8 @@ NAV_TAB_AUTHZ: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "conformstatus": ("/api/admin/conform/policies", ("admin",)),
     "conformpolicies": ("/api/admin/conform/policies", ("admin",)),
     "standard": ("/api/config", ("admin",)),
-    "updateoptions": ("/api/config", ("admin",)),
-    "winget": ("/api/config", ("admin",)),
+    "updateoptions": ("/api/admin/patch-policy", ("patchadmin",)),
+    "winget": ("/api/admin/patch-policy", ("patchadmin",)),
     "task": ("/api/config", ("admin",)),
     "exclusions": ("/api/config", ("admin",)),
     "compliance": ("/api/config", ("admin",)),
@@ -170,7 +174,7 @@ NAV_TAB_AUTHZ: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     # opens for any role that could open at least one of them, so it is governed by the widest of those routes (Log Forwarding:
     # securityauditor, systemadmin, superadmin, admin). The page then draws only the rows the role may use; a role never sees
     # a row it cannot act on. Each setting route keeps its own server-side check regardless.
-    "settingshub": ("/api/admin/log-forwarding/wazuh/status", ("securityauditor", "systemadmin", "superadmin", "admin")),
+    "settingshub": ("/api/admin/log-forwarding/wazuh/status", ("securityauditor", "systemadmin", "superadmin", "admin", "patchadmin")),
 }
 
 # Tabs every signed-in user keeps regardless of role: 'home' is the fallback
@@ -2227,13 +2231,49 @@ def privileged_queue_security_settings(config: Dict[str, Any], paths: Dict[str, 
     }
 
 
+KNOWN_PRIVILEGED_OPERATIONS = (
+    "dependencies-update", "os-kernel-update", "toolkit-update", "toolkit-git-update", "restore-backup",
+    "acme-renew-now", "restart-broker-service", "agent-update-trust-change", "conform-policy-trust-pin", "agent-fleet-job",
+    "vulnerability-scan-now",
+)
+
+
+def nudge_broker_for_stale_allowlist(config: Dict[str, Any], paths: Dict[str, Path]) -> str:
+    """After an upgrade the root-owned operation allowlist may predate operations this version queues.
+
+    This process cannot write that file, but the root broker can: it adds the missing operations (additively, never
+    loosening an entry) at the start of every run. So when the list is stale, ask systemd for one broker pass now,
+    instead of leaving the first queued action to be refused until an administrator runs a script by hand.
+    Best effort and silent when the list is current; returns what it did, for the log and the tests."""
+    try:
+        security = privileged_queue_security_settings(config, paths)
+        allowlist_file = security["allowlist_file"]
+        if not allowlist_file.is_file():
+            return "no-allowlist-file"
+        data = read_json(allowlist_file, {})
+        operations = data.get("Operations") if isinstance(data, dict) else None
+        if not isinstance(operations, dict):
+            return "unreadable"
+        missing = [name for name in KNOWN_PRIVILEGED_OPERATIONS if name not in operations]
+        if not missing:
+            return "current"
+        if not shutil.which("systemctl"):
+            return "stale-no-systemctl"
+        proc = subprocess.run(["systemctl", "start", "endpointops-dependency-update.service"], text=True, capture_output=True, timeout=30)
+        result = "stale-broker-started" if proc.returncode == 0 else f"stale-broker-start-failed:{proc.returncode}"
+        log(paths, f"The privileged operation allowlist lacks {', '.join(missing)}; asked the maintenance broker to add them ({result}).", "WARNING" if proc.returncode else "INFO")
+        return result
+    except Exception as exc:
+        return f"error:{exc}"[:200]
+
+
 def signer_rejection_next_step(error_text: str) -> str:
     """Plain-language next step for the one signer refusal an upgraded server hits: its
     root-owned allowlist file predates an operation this version queues."""
     if "not present in root-owned allowlist" in error_text:
         return (" This server's list of allowed privileged actions was written by an older install and does not include this action, "
-                "so nothing was changed. On the server, as root, re-run the installer (it rewrites that list) or add the missing entry to "
-                "/etc/endpointops-privileged/operation-allowlist.json, then restart endpointops-queue-signer.service and try again.")
+                "so nothing was changed. On the server, as root, run: sudo bash /opt/endpointops-app/Server/merge-operation-allowlist.sh "
+                "(it adds the missing action and leaves every other entry as it is), then try again.")
     return ""
 
 
@@ -2278,7 +2318,9 @@ def sign_privileged_queue_request(config: Dict[str, Any], paths: Dict[str, Path]
     # half of the broker's matching exemption, so a UI-triggered toolkit/git
     # update is not rejected for a missing ApprovalId it has no way to supply.
     operation = str(request.get("Operation") or "dependencies-update")
-    signed_toolkit_op = operation in ("toolkit-update", "toolkit-git-update")
+    # vulnerability-scan-now only starts one of three fixed, unprivileged scan units that already run on timers; it carries
+    # no payload but a target name, so the broker skips the root-approval file for it (see operation_skips_root_approval).
+    signed_toolkit_op = operation in ("toolkit-update", "toolkit-git-update", "vulnerability-scan-now")
     if security["require_root_approval"] and not signed_toolkit_op:
         request.setdefault("RequiresRootApproval", True)
         request.setdefault("ApprovalDir", str(security["approval_dir"]))
@@ -3755,6 +3797,7 @@ def queue_dependency_update(config: Dict[str, Any], paths: Dict[str, Path], incl
     safe_mkdir(queue_dir, 0o730)
     request = {
         "SchemaVersion": VERSION,
+        "Operation": "dependencies-update",
         "Source": "EndpointOpsWeb",
         "RequestId": str(uuid.uuid4()),
         "RequestedAt": now_iso(),
@@ -3770,13 +3813,7 @@ def queue_dependency_update(config: Dict[str, Any], paths: Dict[str, Path], incl
     target = queue_dir / f"dependency-update-{request['RequestId']}.json"
     write_json_atomic(target, request, mode=0o640)
     # Best-effort signal only. The privileged systemd .path unit is the authority and fallback.
-    signal_result = "not-attempted"
-    if bool_value(deps.get("TryStartBrokerService"), True) and shutil.which("systemctl"):
-        try:
-            proc = subprocess.run(["systemctl", "start", "endpointops-dependency-update.service"], text=True, capture_output=True, timeout=10)
-            signal_result = "started" if proc.returncode == 0 else f"failed:{proc.returncode}"
-        except Exception as exc:
-            signal_result = f"error:{exc}"[:256]
+    signal_result = start_broker_unit(bool_value(deps.get("TryStartBrokerService"), True))
     report = {
         "Version": VERSION,
         "GeneratedAt": now_iso(),
@@ -3854,18 +3891,26 @@ def system_upload_dir(config: Dict[str, Any], paths: Dict[str, Path]) -> Path:
     return Path(str(su.get("UploadDir") or paths["data_dir"] / "system-update-uploads")).expanduser()
 
 
+def start_broker_unit(try_start: bool) -> str:
+    """Tells the root maintenance broker to run now. The web app runs as an unprivileged account, and systemd refuses
+    `systemctl start` from it (exit code 4). That is not a failure: the broker's .path unit starts the service by itself
+    the moment a request file lands in the queue directory, which is how every request is picked up. So an unprivileged
+    process reports 'path-unit' (handed over, picked up by the path unit) instead of a 'failed:4' that was never true."""
+    if not try_start or not shutil.which("systemctl"):
+        return "not-attempted"
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is not None and geteuid() != 0:
+        return "path-unit"
+    try:
+        proc = subprocess.run(["systemctl", "start", "endpointops-dependency-update.service"], text=True, capture_output=True, timeout=10)
+        return "started" if proc.returncode == 0 else f"failed:{proc.returncode}"
+    except Exception as exc:
+        return f"error:{exc}"[:256]
+
+
 def signal_system_broker(config: Dict[str, Any], paths: Dict[str, Path]) -> str:
     su = system_update_config(config, paths)
-    signal_result = "not-attempted"
-    if bool_value(su.get("TryStartBrokerService"), True) and shutil.which("systemctl"):
-        for unit in ("endpointops-dependency-update.service",):
-            try:
-                proc = subprocess.run(["systemctl", "start", unit], text=True, capture_output=True, timeout=10)
-                signal_result = "started" if proc.returncode == 0 else f"failed:{proc.returncode}"
-                break
-            except Exception as exc:
-                signal_result = f"error:{exc}"[:256]
-    return signal_result
+    return start_broker_unit(bool_value(su.get("TryStartBrokerService"), True))
 
 
 def require_system_web_update_enabled(config: Dict[str, Any], paths: Dict[str, Path], confirmation: str, expected: str) -> Dict[str, Any]:
@@ -4517,7 +4562,7 @@ def privileged_approval_admin_count(config: Dict[str, Any], paths: Dict[str, Pat
 def root_approval_next_step(request_file: Path, requested_by: str) -> str:
     return (
         f"Next step: within 1 hour, a root operator on this server runs "
-        f"`sudo python3 /opt/endpointops-app/Server/Create-RootApproval.py --request-file {request_file} --approved-by <their console username>`, "
+        f"`python3 /opt/endpointops-app/Server/Create-RootApproval.py --request-file {request_file}` (with sudo in front if they are not logged in as root), "
         f"checks the content it displays, and confirms. If this install has more than one admin, the approver must be someone other than {requested_by or 'the requester'}. "
         f"After 1 hour the request expires and must be queued again."
     )
@@ -4731,12 +4776,164 @@ def queue_conform_policy_trust_pin(config: Dict[str, Any], paths: Dict[str, Path
         "ApprovalId": request["ApprovalId"],
         "Fingerprint": info["Fingerprint"],
         "ReplacesFingerprints": request["ReplacesFingerprints"],
+        "ReplaceExisting": replace_existing,
         "RequestFile": str(target_req),
-        "ApproveCommand": f"sudo python3 /opt/endpointops-app/Server/Create-RootApproval.py --request-file {target_req} --approved-by <their console username>",
+        "ApproveCommand": f"python3 /opt/endpointops-app/Server/Create-RootApproval.py --request-file {target_req}",
         "SignalResult": signal_result,
         "PendingApproval": True,
         "Message": "Trust request queued. It takes effect only after a root operator on this server approves it. " + root_approval_next_step(target_req, requested_by),
     }
+
+
+CONFORM_TRUST_APPROVAL_TYPE = "EndpointOps.ConformTrustApproval"
+CONFORM_TRUST_REQUEST_TYPE = "EndpointOps.ConformTrustRequest"
+CONFORM_SIGNER_APPROVAL_SUFFIX = ".signer-approval"
+CONFORM_TRUST_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+CONFORM_TRUST_APPROVAL_MAX_BYTES = 16384
+CONFORM_TRUST_STATUS_EVENTS = {
+    "conform-signer-approval-accepted": "Approved",
+    "conform-signer-approval-rejected": "Refused",
+    "conform-preauthorised-key-accepted": "Approved",
+    "conform-preauthorised-key-not-used": "Waiting",
+    "conform-preauthorised-key-ignored": "Waiting",
+    "conform-policy-trust-pinned": "Trusted",
+}
+
+
+def conform_trust_pin_request_path(config: Dict[str, Any], paths: Dict[str, Path], request_id: str) -> Tuple[Path, Dict[str, Any]]:
+    """The queued trust request (running or parked for approval) as the broker will read it. Only a name made of the
+    request id is ever opened, and only as a regular file."""
+    request_id = str(request_id or "").strip()
+    if not CONFORM_TRUST_REQUEST_ID_RE.match(request_id):
+        raise ValueError("That request id is not valid. Reload the wizard step and ask the server to trust the key again.")
+    queue_dir = system_queue_dir(config, paths)
+    base = queue_dir / f"conform-policy-trust-pin-{request_id}.json"
+    for candidate in (base, base.with_name(base.name + ".awaiting-approval")):
+        try:
+            st = os.lstat(candidate)
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 256 * 1024:
+            continue
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("Operation") == "conform-policy-trust-pin":
+            return candidate, data
+    raise ValueError("There is no waiting request with that id. It may have expired (requests last 1 hour) or already been handled. Ask the server to trust the key again in the setup wizard.")
+
+
+def conform_trust_pin_approval_request(config: Dict[str, Any], paths: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
+    """The pending trust request as a file for the Conform Signer to check and sign. The signer recomputes the hash of
+    the content itself, so nothing here is trusted by it; it is only a transport for what the server is about to pin."""
+    _path, request = conform_trust_pin_request_path(config, paths, str(body.get("RequestId") or ""))
+    content = conform_trust_pin_content(str(request.get("KeyId") or ""), str(request.get("CertificatePem") or ""), bool(request.get("ReplaceExisting")), [str(x) for x in request.get("ReplacesFingerprints") or []])
+    return {
+        "Type": CONFORM_TRUST_REQUEST_TYPE,
+        "SchemaVersion": 1,
+        "ApprovalId": str(request.get("ApprovalId") or ""),
+        "Operation": "conform-policy-trust-pin",
+        "RequestedBy": str(request.get("RequestedBy") or ""),
+        "RequestedAt": str(request.get("RequestedAt") or ""),
+        "KeyId": content["KeyId"],
+        "CertificatePem": content["CertificatePem"],
+        "Fingerprint": content["Fingerprint"],
+        "ReplaceExisting": content["ReplaceExisting"],
+        "ReplacesFingerprints": content["ReplacesFingerprints"],
+        "Sha256": approval_content_sha256(content),
+    }
+
+
+def conform_trust_pin_upload_approval(config: Dict[str, Any], paths: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
+    """Hands an approval signed in the Conform Signer to the root broker. This only checks that the file is for the waiting
+    request and still in date, so a wrong file is named at once; the broker alone decides whether the signature is good, and
+    this web app cannot make it accept anything."""
+    request_path, request = conform_trust_pin_request_path(config, paths, str(body.get("RequestId") or ""))
+    approval = body.get("Approval")
+    if not isinstance(approval, dict):
+        raise ValueError("The approval file is not a JSON object. Choose the file the Conform Signer saved and try again.")
+    encoded = json.dumps(approval, separators=(",", ":"))
+    if len(encoded) > CONFORM_TRUST_APPROVAL_MAX_BYTES:
+        raise ValueError("That file is too large to be a signing-key approval. Choose the file the Conform Signer saved and try again.")
+    if approval.get("Type") != CONFORM_TRUST_APPROVAL_TYPE or approval.get("Operation") != "conform-policy-trust-pin":
+        raise ValueError("That file is not an approval from the Conform Signer. In the signer choose Approve a key change, then upload the file it saves.")
+    approval_id = str(request.get("ApprovalId") or "")
+    if str(approval.get("ApprovalId") or "") != approval_id:
+        raise ValueError("That approval was made for a different request. Download the pending request again from this step, sign it in the Conform Signer and upload the new file.")
+    try:
+        expires = datetime.fromisoformat(str(approval.get("ExpiresAt") or "").replace("Z", "+00:00"))
+        if expires.tzinfo is None:
+            raise ValueError("no time zone")
+    except ValueError:
+        raise ValueError("That approval has no valid expiry time. Sign the request again in the Conform Signer and upload the new file.")
+    if datetime.now(timezone.utc) > expires.astimezone(timezone.utc):
+        raise ValueError("That approval has expired (an approval is valid for at most 1 hour). Sign the request again in the Conform Signer and upload the new file.")
+    queue_dir = system_queue_dir(config, paths)
+    safe_mkdir(queue_dir, 0o730)
+    write_json_atomic(queue_dir / f"{approval_id}{CONFORM_SIGNER_APPROVAL_SUFFIX}", approval, mode=0o640)
+    rearmed = False
+    if request_path.name.endswith(".awaiting-approval"):
+        target = request_path.with_name(request_path.name[: -len(".awaiting-approval")])
+        if not os.path.lexists(target):
+            try:
+                os.replace(request_path, target)
+                rearmed = True
+            except OSError:
+                rearmed = False
+    signal_result = signal_system_broker(config, paths)
+    return {
+        "ok": True,
+        "Submitted": True,
+        "ApprovalId": approval_id,
+        "Rearmed": rearmed,
+        "SignalResult": signal_result,
+        "Message": "The signed approval was handed to the server. The server checks the signature against the key it trusts now; this takes a few seconds. Choose Check approval to see the result.",
+    }
+
+
+def conform_trust_pin_status(config: Dict[str, Any], paths: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
+    """Where a queued trust request stands, in plain words, read from the broker's own log lines about this approval."""
+    _path, request = conform_trust_pin_request_path_or_none(config, paths, str(body.get("RequestId") or ""))
+    approval_id = str((request or {}).get("ApprovalId") or str(body.get("RequestId") or "")).strip()
+    fingerprint = ""
+    if request:
+        try:
+            fingerprint = conform_certificate_fingerprint(str(request.get("CertificatePem") or ""))
+        except ValueError:
+            fingerprint = ""
+    if fingerprint and fingerprint in pinned_conform_policy_fingerprints(config):
+        return {"ok": True, "State": "Trusted", "Cause": "", "Message": "This signing key is now trusted on this server."}
+    log_path = paths["log_dir"] / "system-maintenance.log"
+    last: Optional[Dict[str, Any]] = None
+    try:
+        size = log_path.stat().st_size
+        with open(log_path, "rb") as handle:
+            handle.seek(max(0, size - 512 * 1024))
+            tail = handle.read().decode("utf-8", "replace")
+        for line in tail.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("Event") in CONFORM_TRUST_STATUS_EVENTS and str(event.get("ApprovalId") or "") == approval_id:
+                last = event
+    except OSError:
+        last = None
+    if not request and not last:
+        return {"ok": True, "State": "Unknown", "Cause": "", "Message": "There is no waiting request with that id and no record of one being handled. It may have expired after 1 hour. Ask the server to trust the key again."}
+    if last:
+        state = CONFORM_TRUST_STATUS_EVENTS[str(last.get("Event"))]
+        cause = str(last.get("Cause") or last.get("Error") or "")
+        return {"ok": True, "State": state, "Cause": cause, "Message": cause or ("The server approved it and is applying it now." if state == "Approved" else "Waiting for approval.")}
+    return {"ok": True, "State": "Waiting", "Cause": "", "Message": "Still waiting for an approval. Sign the request in the Conform Signer, or have a person with root access approve it on the server console."}
+
+
+def conform_trust_pin_request_path_or_none(config: Dict[str, Any], paths: Dict[str, Path], request_id: str) -> Tuple[Optional[Path], Optional[Dict[str, Any]]]:
+    try:
+        return conform_trust_pin_request_path(config, paths, request_id)
+    except ValueError:
+        return None, None
 
 
 def shipped_agent_update_signing_key() -> Optional[Dict[str, str]]:
@@ -5344,14 +5541,74 @@ def msrc_arch_label(architecture: Any) -> Optional[str]:
     return MSRC_ARCH_LABELS.get(str(architecture or "").strip().lower())
 
 
+# The build-number to MSRC-product map is derived from the catalogue the server already downloads: every
+# "Windows 11 Version 26H2 for x64-based Systems" product carries FixedBuild values such as 10.0.26300.9968, which names its
+# build. The hand tables above are only a seed for a catalogue that has not downloaded yet.
+_MSRC_CLIENT_PRODUCT = re.compile(r"^Windows (10|11)(?: Version (\w+))? for (x64-based|ARM64-based|32-bit) Systems$", re.I)
+_MSRC_SERVER_PRODUCT = re.compile(r"^Windows Server (\d{4})$", re.I)
+_MSRC_MAP_TTL_SECONDS = 300
+_MSRC_MAP: Dict[str, Any] = {"client": {}, "server": {}, "client_dv": {}, "newest_client": 0, "newest_server": 0, "count": 0,
+                             "loaded": 0.0, "paths": None}
+
+
+def build_msrc_product_map(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """rows: {product_name, fixed_build, n} from the catalogue. The build of a product is the one most of its fixes name."""
+    votes: Dict[str, Dict[int, int]] = {}
+    for row in rows:
+        name = str(row.get("product_name") or "").strip()
+        if not (_MSRC_CLIENT_PRODUCT.match(name) or _MSRC_SERVER_PRODUCT.match(name)):
+            continue
+        parts = str(row.get("fixed_build") or "").split(".")
+        if len(parts) < 4 or parts[0] != "10" or parts[1] != "0" or not parts[2].isdigit():
+            continue
+        votes.setdefault(name, {})
+        votes[name][int(parts[2])] = votes[name].get(int(parts[2]), 0) + int(row.get("n") or 1)
+    out: Dict[str, Any] = {"client": {}, "server": {}, "client_dv": {}, "newest_client": 0, "newest_server": 0, "count": 0}
+    for name, builds in votes.items():
+        build = max(builds, key=lambda k: builds[k])
+        client = _MSRC_CLIENT_PRODUCT.match(name)
+        if client:
+            arch = {"x64-based": "x64", "arm64-based": "ARM64", "32-bit": "32-bit"}[client.group(3).lower()]
+            out["client"][(build, arch)] = name
+            if client.group(2):
+                out["client_dv"][(client.group(1), client.group(2).upper(), arch)] = (name, build)
+            out["newest_client"] = max(out["newest_client"], build)
+        else:
+            out["server"][build] = name
+            out["newest_server"] = max(out["newest_server"], build)
+        out["count"] += 1
+    return out
+
+
+def set_msrc_product_map(rows: Optional[List[Dict[str, Any]]], paths: Optional[Dict[str, Path]] = None) -> None:
+    derived = build_msrc_product_map(rows or [])
+    _MSRC_MAP.update(derived)
+    _MSRC_MAP["loaded"] = time.time()
+    _MSRC_MAP["paths"] = paths
+
+
+def ensure_msrc_product_map(paths: Optional[Dict[str, Path]], force: bool = False) -> None:
+    """Loads the derived map from the cached catalogue, at most every few minutes. Never raises."""
+    if paths is None:
+        return
+    if not force and _MSRC_MAP["paths"] is paths and (time.time() - float(_MSRC_MAP["loaded"])) < _MSRC_MAP_TTL_SECONDS:
+        return
+    try:
+        set_msrc_product_map(endpointops_datastore.msrc_windows_product_fixed_builds(paths), paths)
+    except Exception:
+        _MSRC_MAP["paths"] = paths
+        _MSRC_MAP["loaded"] = time.time()
+
+
 def msrc_product_name_for_windows_endpoint(caption: Any, build_number: Any, architecture: Any) -> Optional[str]:
     """Returns the exact MSRC ProductTree name string for a Windows
     endpoint's reported edition/build/architecture, or None if it can't be
-    reliably mapped (unsupported/unrecognized build, or missing
-    architecture -- never guessed). Edition (Home/Pro/Enterprise/...)
-    deliberately plays no part: MSRC's Windows client product line is
-    scoped by version+architecture only, not edition -- confirmed against
-    the real ProductTree, which has no Home/Pro-specific entries at all.
+    reliably mapped (a build the catalogue lists no product for, or missing
+    architecture -- never guessed). The build is looked up in the map derived from
+    the downloaded catalogue first, so a release Microsoft has just listed matches
+    with no code change; the hand tables are the fallback. Edition
+    (Home/Pro/Enterprise/...) deliberately plays no part: MSRC's Windows client
+    product line is scoped by version+architecture only.
 
     Known limitation: Windows Server's "Server Core installation" variant
     (a distinct ProductTree entry) is never selected -- there is no
@@ -5366,6 +5623,9 @@ def msrc_product_name_for_windows_endpoint(caption: Any, build_number: Any, arch
         return None
     is_server = "server" in caption_text.lower()
     if is_server:
+        derived = _MSRC_MAP["server"].get(build)
+        if derived:
+            return derived
         year = WINDOWS_SERVER_BUILD_YEARS.get(build)
         if not year:
             return None
@@ -5373,6 +5633,9 @@ def msrc_product_name_for_windows_endpoint(caption: Any, build_number: Any, arch
     arch = msrc_arch_label(architecture)
     if not arch:
         return None
+    derived = _MSRC_MAP["client"].get((build, arch))
+    if derived:
+        return derived
     display_version = WINDOWS_CLIENT_BUILD_DISPLAY_VERSIONS.get(build)
     if not display_version:
         return None
@@ -5498,6 +5761,7 @@ def refresh_msrc_catalog(settings: Dict[str, Any], paths: Dict[str, Path]) -> Di
         endpointops_datastore.replace_msrc_catalog_entries_for_month(paths, month, entries)
         endpointops_datastore.mark_msrc_month_fetched(paths, month)
         fetched += 1
+    ensure_msrc_product_map(paths, force=True)
     return {"months_fetched": fetched, "months_failed": failed, "months_already_cached": len(wanted_months) - len(to_fetch)}
 
 
@@ -5556,39 +5820,161 @@ def vuln_engine_settings(config: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "mode": mode,
         "max_age_hours": float(clamp_int(kb.get("MaxAgeHours"), 24, 1, 720)),
-        "max_products": clamp_int(kb.get("MaxProductsPerRun"), 25, 1, 200),
+        "max_products": clamp_int(kb.get("MaxProductsPerRun"), 100, 1, 500),
+        # How many products with no local identity are looked up on the network per run; the rest continue next run.
+        "identity_batch": clamp_int(kb.get("IdentityBatchSize"), 80 if get_secret_from_file(vs.get("NvdApiKeyFile")) else 25, 1, 500),
     }
 
 
-def _vulnkb_resolvers(config: Dict[str, Any], paths: Dict[str, Path]):
+def _vulnkb_identity_resolver(config: Dict[str, Any], paths: Dict[str, Path], client: "endpointops_vulnkb.NvdClient"):
+    """The resolver that gives every installed product a CPE identity without an administrator: curated rows first, then
+    the built-in catalogue, then the package catalogue and NVD's product dictionary (see endpointops_vulnidentity)."""
     apps = third_party_windows_apps_settings(config)["apps"]
-    statuses = endpointops_datastore.discovered_app_candidate_statuses(paths)
 
-    def resolve_identity(display_name: str, platform: str) -> Optional[Tuple[str, str]]:
-        if platform != "windows":
-            return None
+    def curated(display_name: str) -> Optional[Tuple[str, str]]:
         app = match_curated_windows_app(display_name, apps)
         vendor, product = str((app or {}).get("CpeVendor") or ""), str((app or {}).get("CpeProduct") or "")
         return (vendor, product) if vendor and product else None
 
-    def candidate_status(name_key: str) -> str:
-        return {"pending": "candidate", "no-match": "no-match"}.get(statuses.get(name_key, ""), "")
+    def guarded(call):
+        def run(*args):
+            try:
+                return call(*args)
+            except endpointops_vulnkb.NvdError as exc:
+                raise endpointops_vulnidentity.LookupUnavailable(str(exc)[:160])
+        return run
 
-    return resolve_identity, candidate_status
+    def package_lookup(core_name: str) -> List[Dict[str, Any]]:
+        wanted = " ".join(str(core_name or "").lower().split())
+        rows = endpointops_datastore.search_package_catalog(paths, core_name, limit=8)
+        return [r for r in rows if " ".join(str(r.get("package_name") or "").lower().split()) == wanted]
+
+    return endpointops_vulnidentity.IdentityResolver(
+        curated=curated, dictionary_search=guarded(client.search_dictionary), cpe_exists=guarded(client.cpe_exists), package_lookup=package_lookup)
 
 
 def run_vuln_kb_cycle(config: Dict[str, Any], paths: Dict[str, Path], records: List[Dict[str, Any]], force_full: bool = False) -> Dict[str, Any]:
-    """Inventory delta, identity, then a sync of every identified product whose
+    """Inventory delta, identity resolution, then a sync of every identified product whose
     range cache is due."""
     vs = vulnerability_scanning_settings(config)
     engine = vuln_engine_settings(config)
-    resolve_identity, candidate_status = _vulnkb_resolvers(config, paths)
     client = endpointops_vulnkb.NvdClient(api_key=vs["nvd_api_key"], timeout=vs["timeout_seconds"])
+    resolver = _vulnkb_identity_resolver(config, paths, client)
+
+    def record_suggestion(item: Dict[str, Any], decision: Dict[str, Any]) -> None:
+        guess = decision.get("suggestion") or {}
+        if guess:
+            endpointops_datastore.insert_discovered_app_candidate_if_new(
+                paths, item["display_name"], occurrence_count=int(item.get("endpoint_count") or 1),
+                suggested_cpe_vendor=guess["vendor"], suggested_cpe_product=guess["product"],
+                suggested_cpe_name=f"cpe:2.3:a:{guess['vendor']}:{guess['product']}", nvd_title=guess.get("title") or "",
+                match_confidence=guess.get("confidence"), status="pending")
+
     return endpointops_vulnkb.run_kb_cycle(
-        paths, records, client, resolve_identity, candidate_status,
+        paths, records, client, resolver,
         severity_fn=cvss_severity_label_and_score, log=lambda message: log(paths, message),
         max_age_hours=engine["max_age_hours"], max_products=engine["max_products"], force_full=force_full,
+        identity_budget=engine["identity_batch"], record_suggestion=record_suggestion,
     )
+
+
+VULN_RUN_NOW_STEP_UP_ACTION = "vulnerability-scan-run"
+VULN_RUN_LABELS = {"scan": "Vulnerability scan", "kb-sync": "Software identity and knowledge-base sync", "kev-refresh": "Known-exploited catalogue refresh"}
+VULN_RUN_NOT_STARTED_SECONDS = 900
+VULN_RUN_STALE_RUNNING_SECONDS = 3 * 3600
+
+
+def tracked_vuln_run(paths: Dict[str, Path], name: str, fn: Any, skip_detail: str = "") -> int:
+    """Runs one scan job and records when it started, whether it worked and why not, for the Run scan now progress."""
+    endpointops_datastore.write_run_state(paths, name, {"State": "running", "StartedAt": now_iso(), "EndedAt": "", "Error": "", "Detail": ""})
+    try:
+        code = int(fn() or 0)
+    except BaseException as exc:
+        endpointops_datastore.write_run_state(paths, name, {"State": "failed", "EndedAt": now_iso(), "Error": f"{type(exc).__name__}: {exc}"[:400]})
+        raise
+    if code:
+        endpointops_datastore.write_run_state(paths, name, {"State": "failed", "EndedAt": now_iso(), "Error": f"The run stopped with exit code {code}. The reason is in the server log (Logs, endpointops-app)."})
+    else:
+        endpointops_datastore.write_run_state(paths, name, {"State": "ok", "EndedAt": now_iso(), "Error": "", "Detail": skip_detail})
+    return code
+
+
+def _seconds_since(value: Any) -> Optional[float]:
+    try:
+        parsed = datetime.fromisoformat(str(value))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - parsed).total_seconds()
+    except Exception:
+        return None
+
+
+def describe_vuln_run(name: str, raw: Dict[str, Any]) -> Dict[str, Any]:
+    """One job's last run in plain words: State (never, queued, running, ok, failed, not-started, interrupted), the times,
+    a Message saying what that means and, for anything that is not progressing, a Next step."""
+    label = VULN_RUN_LABELS.get(name, name)
+    state = str(raw.get("State") or "")
+    out = {"Name": name, "Label": label, "State": state or "never", "RequestedAt": raw.get("RequestedAt") or "", "RequestedBy": raw.get("RequestedBy") or "",
+           "StartedAt": raw.get("StartedAt") or "", "EndedAt": raw.get("EndedAt") or "", "Error": raw.get("Error") or "", "Detail": raw.get("Detail") or "", "Message": "", "Next": ""}
+    if not state:
+        out["Message"] = f"{label}: no run has been recorded yet."
+    elif state == "queued":
+        age = _seconds_since(raw.get("RequestedAt"))
+        if age is not None and age > VULN_RUN_NOT_STARTED_SECONDS:
+            out["State"] = "not-started"
+            out["Message"] = f"{label} was requested {int(age // 60)} minutes ago but the server's maintenance service never started it."
+            out["Next"] = "On the server check that endpointops-dependency-update.path is active (systemctl status endpointops-dependency-update.path), then run it again."
+        else:
+            out["Message"] = f"{label} is queued. The server's maintenance service starts it within a few seconds."
+    elif state == "running":
+        age = _seconds_since(raw.get("StartedAt"))
+        if age is not None and age > VULN_RUN_STALE_RUNNING_SECONDS:
+            out["State"] = "interrupted"
+            out["Message"] = f"{label} started {int(age // 3600)} hours ago and never reported finishing; it was probably stopped by a restart."
+            out["Next"] = "Run it again. If it keeps stopping, read the server log for the reason."
+        else:
+            out["Message"] = f"{label} is running."
+    elif state == "ok":
+        out["Message"] = f"{label} finished" + (f" ({out['Detail']})" if out["Detail"] else "") + "."
+    elif state == "failed":
+        out["Message"] = f"{label} failed: {out['Error'] or 'no reason was recorded'}"
+        out["Next"] = "Fix the cause named above (often the server cannot reach the internet or the NVD), then run it again."
+    return out
+
+
+def vulnerability_run_status(paths: Dict[str, Path]) -> Dict[str, Any]:
+    return {name: describe_vuln_run(name, endpointops_datastore.read_run_state(paths, name)) for name in endpointops_datastore.RUN_STATE_NAMES}
+
+
+def queue_vulnerability_run(config: Dict[str, Any], paths: Dict[str, Path], target: str, requested_by: str = "", force: bool = False) -> Dict[str, Any]:
+    """Asks the root maintenance broker to start one scan job now (the unit itself still runs as the unprivileged service
+    account). Goes through the signed privileged queue like every other action; the broker only accepts the three fixed
+    targets. Returns {Queued, State, SignalResult, Message}; Queued is False when the job is already queued or running."""
+    target = str(target or "").strip()
+    if target not in endpointops_datastore.RUN_STATE_NAMES:
+        raise ValueError("Choose what to run: scan, kb-sync or kev-refresh.")
+    current = describe_vuln_run(target, endpointops_datastore.read_run_state(paths, target))
+    if not force and current["State"] in ("queued", "running"):
+        return {"ok": True, "Queued": False, "State": current["State"], "Run": current, "Message": current["Message"] + " It was not started a second time."}
+    request_id = str(uuid.uuid4())
+    queue_dir = system_queue_dir(config, paths)
+    safe_mkdir(queue_dir, 0o730)
+    request = {
+        "SchemaVersion": VERSION,
+        "Operation": "vulnerability-scan-now",
+        "Source": "EndpointOpsWeb",
+        "RequestId": request_id,
+        "RequestedAt": now_iso(),
+        "RequestedBy": str(requested_by or "unknown")[:128],
+        "Target": target,
+        "TimeoutSeconds": 30,
+    }
+    sign_privileged_queue_request(config, paths, request)
+    write_json_atomic(queue_dir / f"vulnerability-scan-now-{request_id}.json", request, mode=0o640)
+    endpointops_datastore.write_run_state(paths, target, {"State": "queued", "RequestedAt": request["RequestedAt"], "RequestedBy": request["RequestedBy"], "StartedAt": "", "EndedAt": "", "Error": "", "Detail": ""})
+    signal_result = signal_system_broker(config, paths)
+    run = describe_vuln_run(target, endpointops_datastore.read_run_state(paths, target))
+    return {"ok": True, "Queued": True, "State": "queued", "RequestId": request_id, "SignalResult": signal_result, "Run": run, "Message": run["Message"]}
 
 
 def run_vuln_kb_sync(config: Dict[str, Any], paths: Dict[str, Path], force_full: bool = False) -> int:
@@ -5624,6 +6010,19 @@ def vulnerability_knowledge_base_status(config: Dict[str, Any], paths: Dict[str,
             "cases": endpointops_datastore.resolution_case_counts(paths, "vulnerability"),
             "unresolved": {"byReason": summary["byReason"], "byProduct": summary["byProduct"][:15]},
             "identityFlags": endpointops_vulnkb.identity_red_flags(summary),
+            # Why each product the engine could not identify is still open, and what to do, in plain words; and what is outside the
+            # scan on purpose. Everything else is resolved by the engine without an administrator.
+            "identity": {
+                "unresolved": [
+                    {"name": r["display_name"], "publisher": r["publisher"], "status": r["identity_status"], "endpoints": r["endpoint_count"],
+                     "cause": r["identity_cause"], "nextAction": r["identity_next_action"], "retryAfter": r["identity_next_attempt_at"],
+                     "confidence": endpointops_datastore.unresolved_best_guess(r)[1], "bestGuess": endpointops_datastore.unresolved_best_guess(r)[0]}
+                    for r in endpointops_datastore.list_unresolved_software(paths, 50)],
+                "outOfScope": [
+                    {"name": r["display_name"], "endpoints": r["endpoint_count"], "cause": r["identity_cause"]}
+                    for r in endpointops_datastore.list_excluded_software(paths, 100)],
+            },
+            "reasonGuide": {k: endpointops_vulnkb.reason_guide(k) for k in endpointops_vulnkb.REASON_GUIDE},
             "products": [
                 {"vendor": r["cpe_vendor"], "product": r["cpe_product"], "status": r["last_status"], "lastSyncedAt": r["last_synced_at"], "cves": r["cve_count"], "error": r["last_error"]}
                 for r in endpointops_datastore.list_vuln_kb_products(paths)
@@ -5648,6 +6047,8 @@ def vulnerability_scanning_status(config: Dict[str, Any], paths: Optional[Dict[s
         "thirdPartyAppCount": len(tp["apps"]),
         "nvdKeyConfigured": bool(vs["nvd_api_key"]),
         "knowledgeBase": vulnerability_knowledge_base_status(config, paths) if paths is not None else None,
+        # The last Run scan now / timer run of each job: queued, running, finished or failed with the cause.
+        "runs": vulnerability_run_status(paths) if paths is not None else None,
         # "no finding here is known-exploited" and "the KEV catalogue has never
         # been ingested" look identical in a findings table. Reporting the
         # entry count and fetch time is what lets the UI tell them apart
@@ -5660,21 +6061,65 @@ def vulnerability_scanning_status(config: Dict[str, Any], paths: Optional[Dict[s
     }
 
 
+_PREVIEW_WORDS = re.compile(r"insider|preview|canary|\bdev\b|flight", re.I)
+
+
+def windows_os_skip_detail(rec: Dict[str, Any], paths: Optional[Dict[str, Path]] = None) -> Dict[str, str]:
+    """{code, reason, next_action} for a Windows endpoint whose OS cannot be matched against Microsoft's security catalogue,
+    or {} when it can. Three situations with a build that has no catalogue product are told apart: a preview or Insider
+    build (Microsoft publishes no security fixes for it), a release newer than the catalogue (it resolves by itself once
+    Microsoft lists it; the catalogue is downloaded again at every scan) and an older build outside support. No finding is
+    ever invented for an endpoint that was not matched."""
+    ensure_msrc_product_map(paths)
+    if msrc_product_name_for_windows_endpoint(rec.get("OS"), rec.get("WindowsBuildNumber"), rec.get("WindowsArchitecture")) \
+            and str(rec.get("WindowsUBR") or "").strip().isdigit():
+        return {}
+    build = str(rec.get("WindowsBuildNumber") or "").strip()
+    if not build:
+        return {"code": "no-build", "reason": "The agent has not reported its Windows build yet. It reports on its next check-in.",
+                "next_action": "No action needed. This clears on the endpoint's next check-in."}
+    if not str(rec.get("WindowsUBR") or "").strip().isdigit():
+        return {"code": "no-ubr", "reason": f"The agent reported Windows build {build} without its update revision, so it cannot be compared with Microsoft's fixes.",
+                "next_action": "Update the EndpointOps agent on this endpoint so it reports the update revision."}
+    if not msrc_arch_label(rec.get("WindowsArchitecture")):
+        return {"code": "no-arch", "reason": "The agent did not report a processor type this scanner recognises.",
+                "next_action": "Update the EndpointOps agent on this endpoint."}
+    server = "server" in str(rec.get("OS") or "").lower()
+    try:
+        number = int(build)
+    except ValueError:
+        number = 0
+    display = str(rec.get("WindowsDisplayVersion") or rec.get("WindowsRelease") or "").strip()
+    if _MSRC_MAP["count"] == 0 and _MSRC_MAP["paths"] is not None:
+        return {"code": "catalogue-not-loaded",
+                "reason": "Microsoft's security catalogue has not downloaded to this server yet, so Windows updates cannot be compared.",
+                "next_action": "Nothing to do if the server can reach api.msrc.microsoft.com: it downloads at the next scan. If it persists, allow that address through the firewall."}
+    if not server:
+        major = "Windows 11" if number >= 22000 else "Windows 10"
+        listed = _MSRC_MAP["client_dv"].get((major.split()[1], display.upper(), msrc_arch_label(rec.get("WindowsArchitecture"))))
+        if _PREVIEW_WORDS.search(f"{rec.get('OS') or ''} {display}") or (listed and listed[1] != number):
+            return {"code": "preview-build",
+                    "reason": f"Windows build {build} is a preview or Insider build"
+                              + (f": Microsoft's security fixes for {display} are published for build {listed[1]}, not this one" if listed and listed[1] != number else "")
+                              + ". Microsoft publishes no security fixes for preview builds, so none can be compared and this is not a clean result.",
+                    "next_action": "Nothing is wrong with the scan. Move the endpoint to a released Windows version (Settings > Windows Update) if you need its updates assessed."}
+    newest = max(int(_MSRC_MAP["newest_server" if server else "newest_client"]), max(WINDOWS_SERVER_BUILD_YEARS if server else WINDOWS_CLIENT_BUILD_DISPLAY_VERSIONS))
+    if number > newest:
+        return {"code": "build-newer-than-catalogue",
+                "reason": f"Microsoft has not listed {('Windows ' + display) if display else 'Windows build ' + build} (build {build}) in its security catalogue yet; the newest it lists is build {newest}. "
+                          "If it is a released version it is assessed automatically as soon as Microsoft lists it: the catalogue is downloaded again at every scan, at least daily. "
+                          "If it is a preview or Insider build Microsoft will never list it. Until then it is not checked rather than guessed at, and that is not a clean result.",
+                "next_action": "Usually nothing: this resolves by itself once Microsoft lists the release. If this is an Insider build, move the endpoint to a released Windows version to have it assessed."}
+    return {"code": "build-not-covered",
+            "reason": f"Windows build {build} is not a release Microsoft publishes security fixes against in its catalogue (an older, out-of-support or preview build). "
+                      "It is not checked rather than guessed at, and that is not a clean result.",
+            "next_action": "Move the endpoint to a supported Windows release, or confirm the build is a preview and ignore this."}
+
+
 def windows_os_skip_reason(rec: Dict[str, Any]) -> str:
     """Why scan_windows_endpoint_os_build would skip this Windows endpoint,
     in words an administrator can act on. Empty string when it is assessable."""
-    if msrc_product_name_for_windows_endpoint(rec.get("OS"), rec.get("WindowsBuildNumber"), rec.get("WindowsArchitecture")) \
-            and str(rec.get("WindowsUBR") or "").strip().isdigit():
-        return ""
-    build = str(rec.get("WindowsBuildNumber") or "").strip()
-    if not build:
-        return "The agent has not reported its Windows build yet. It reports on its next check-in."
-    if not str(rec.get("WindowsUBR") or "").strip().isdigit():
-        return f"The agent reported Windows build {build} without its update revision, so it cannot be compared with Microsoft's fixes."
-    if not msrc_arch_label(rec.get("WindowsArchitecture")):
-        return "The agent did not report a processor type this scanner recognises."
-    return (f"Windows build {build} is not on the list of builds this scanner can match against Microsoft's security catalogue. "
-            "It is skipped rather than guessed at, and is added once the catalogue's name for that release is confirmed.")
+    return windows_os_skip_detail(rec).get("reason", "")
 
 
 def vulnerability_coverage_gaps(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str, Any]:
@@ -5687,12 +6132,12 @@ def vulnerability_coverage_gaps(config: Dict[str, Any], paths: Dict[str, Path]) 
         for rec in collect_standard_dashboard_records(config, paths):
             if str(rec.get("Platform") or "").strip().lower() != "windows":
                 continue
-            reason = windows_os_skip_reason(rec)
-            if reason:
+            detail = windows_os_skip_detail(rec, paths)
+            if detail:
                 out["windowsOsUnassessed"].append({
                     "endpoint": str(rec.get("Endpoint") or rec.get("Hostname") or "")[:128],
                     "build": str(rec.get("WindowsBuildNumber") or "")[:16],
-                    "reason": reason,
+                    "reason": detail["reason"], "code": detail["code"], "nextAction": detail["next_action"],
                 })
             else:
                 out["windowsOsChecked"] += 1
@@ -6091,6 +6536,7 @@ def scan_windows_endpoint_os_build(paths: Dict[str, Path], rec: Dict[str, Any]) 
     endpoint_identity = str(rec.get("Endpoint") or "").strip()
     if not endpoint_identity:
         return None
+    ensure_msrc_product_map(paths)
     product_name = msrc_product_name_for_windows_endpoint(rec.get("OS"), rec.get("WindowsBuildNumber"), rec.get("WindowsArchitecture"))
     try:
         build_number = int(str(rec.get("WindowsBuildNumber") or "").strip())
@@ -6125,6 +6571,105 @@ def scan_windows_endpoint_os_build(paths: Dict[str, Path], rec: Dict[str, Any]) 
                 merge_fixed_versions=True,
             )
     return {"endpoint_identity": endpoint_identity, "skipped": False, "build_number": build_number, "ubr": ubr, "findings": findings}
+
+
+@contextlib.contextmanager
+def vuln_assessment_lock(paths: Dict[str, Path], blocking: bool = True):
+    """One vulnerability assessment (knowledge base cycle plus scan) at a time across every process on the host: the
+    timers, the --run commands and the in-process trigger all take it. Yields True when held. Where file locks do not
+    exist (a development machine) it yields True without locking."""
+    try:
+        import fcntl
+    except ImportError:
+        yield True
+        return
+    handle = open(Path(paths["data_dir"]) / ".vuln-assessment.lock", "a+")
+    held = False
+    try:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+            held = True
+        except OSError:
+            held = False
+        yield held
+    finally:
+        if held:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        handle.close()
+
+
+# Software inventory arrives with check-ins, but the vulnerability data used to be refreshed only by a daily timer, so a freshly
+# enrolled endpoint was not assessed for up to a day (and not at all if the scan timer was off). When an endpoint reports a
+# software list the server has not seen from it, a single background assessment is scheduled after a short wait, so a burst
+# of reports (a whole fleet checking in) becomes one run.
+VULN_ASSESSMENT_DEBOUNCE_SECONDS = 120
+_SOFTWARE_FINGERPRINTS: Dict[str, str] = {}
+_VULN_ASSESSMENT_STATE = {"scheduled": False}
+_VULN_ASSESSMENT_STATE_LOCK = threading.Lock()
+
+
+def software_fingerprint(items: Any) -> str:
+    rows = sorted((str(i.get("Name") or ""), str(i.get("Version") or "")) for i in items if isinstance(i, dict))
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def maybe_queue_vuln_assessment(config: Dict[str, Any], paths: Dict[str, Path], endpoint: Dict[str, Any], source: Dict[str, Any]) -> None:
+    """Never raises and never delays the check-in. Does nothing unless third-party scanning is on with a local engine and the
+    software list is new for this endpoint since the server started."""
+    try:
+        items = source.get("InstalledSoftware") if isinstance(source, dict) else None
+        if not isinstance(items, list) or not items:
+            return
+        if not third_party_windows_apps_settings(config)["enabled"] or vuln_engine_settings(config)["mode"] == "legacy":
+            return
+        who = str(endpoint.get("AgentId") or endpoint.get("Hostname") or "")
+        fingerprint = software_fingerprint(items)
+        if not who or _SOFTWARE_FINGERPRINTS.get(who) == fingerprint:
+            return
+        _SOFTWARE_FINGERPRINTS[who] = fingerprint
+        schedule_vuln_assessment(config, paths)
+    except Exception as exc:
+        print(f"EndpointOps: maybe_queue_vuln_assessment failed (non-fatal): {exc}", file=sys.stderr)
+
+
+def schedule_vuln_assessment(config: Dict[str, Any], paths: Dict[str, Path], delay: Optional[float] = None) -> bool:
+    """Schedules one background assessment unless one is already scheduled. Returns True if this call scheduled it."""
+    with _VULN_ASSESSMENT_STATE_LOCK:
+        if _VULN_ASSESSMENT_STATE["scheduled"]:
+            return False
+        _VULN_ASSESSMENT_STATE["scheduled"] = True
+    threading.Thread(target=_vuln_assessment_worker, args=(config, paths, VULN_ASSESSMENT_DEBOUNCE_SECONDS if delay is None else delay),
+                     name="vuln-assessment", daemon=True).start()
+    return True
+
+
+def _vuln_assessment_worker(config: Dict[str, Any], paths: Dict[str, Path], delay: float) -> None:
+    try:
+        for attempt in range(3):
+            time.sleep(delay)
+            with vuln_assessment_lock(paths, blocking=False) as held:
+                if not held:
+                    continue
+                with _VULN_ASSESSMENT_STATE_LOCK:
+                    _VULN_ASSESSMENT_STATE["scheduled"] = False
+                log(paths, "Vulnerability assessment started because endpoints reported new software.")
+                run_vulnerability_scan(config, paths)
+                return
+    except Exception as exc:
+        log(paths, f"Background vulnerability assessment failed (the timers still run it daily): {exc}", "WARN")
+    finally:
+        with _VULN_ASSESSMENT_STATE_LOCK:
+            _VULN_ASSESSMENT_STATE["scheduled"] = False
+
+
+def _case_guidance(reason: str, vendor: str = "", product: str = "") -> Dict[str, str]:
+    """The plain-language cause and next action stored on every open vulnerability case, so the console can say why a
+    case is open and what, if anything, a person should do."""
+    guide = endpointops_vulnkb.reason_guide(reason, vendor, product)
+    return {"cause": guide["cause"], "next": guide["next"]}
 
 
 def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> int:
@@ -6314,6 +6859,8 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                 phase2_endpoint_findings.setdefault(endpoint_identity, [])
                 if result["skipped"]:
                     windows_skipped += 1
+                    detail = windows_os_skip_detail(rec, paths)
+                    log(paths, f"Windows OS scan: {endpoint_identity} not assessed ({detail.get('code', 'unmatched')}): {detail.get('reason', '')}", "WARN")
                     continue
                 windows_scanned += 1
                 phase2_endpoint_findings[endpoint_identity].extend(result["findings"])
@@ -6344,15 +6891,32 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
     phase3_engine_mode = "legacy"
     third_party_unresolved = 0
     if third_party_settings["enabled"]:
-        if not third_party_settings["apps"]:
-            log(paths, "Third-party Windows app vulnerability scan skipped: ThirdPartyWindowsApps.Enabled is true but no curated apps are configured.")
+        engine = vuln_engine_settings(config)
+        phase3_engine_mode = engine["mode"]
+        if engine["mode"] == "legacy" and not third_party_settings["apps"]:
+            log(paths, "Third-party Windows app vulnerability scan skipped: ThirdPartyWindowsApps.Enabled is true, the engine is 'legacy' and no curated apps are configured.")
         else:
             has_api_key = bool(settings["nvd_api_key"])
             pacing = nvd_request_pacing_seconds(has_api_key)
+            # The knowledge base cycle runs first: it resolves the identity of every installed product (curated rows, the
+            # built-in catalogue, the package catalogue, NVD's product dictionary) and downloads the vulnerability data
+            # for what it identified, so the scan below works from current identities.
+            identity_map: Dict[str, Dict[str, Any]] = {}
+            catalogue = endpointops_vulnidentity.default_catalogue()
+            if engine["mode"] != "legacy":
+                try:
+                    run_vuln_kb_cycle(config, paths, records)
+                except Exception as exc:
+                    log(paths, f"Vulnerability knowledge base refresh failed before the scan (non-fatal; products already cached still match locally): {exc}", "WARN")
+                try:
+                    identity_map = endpointops_datastore.software_identity_map(paths)
+                except Exception as exc:
+                    log(paths, f"Software identities could not be read (non-fatal; falling back to curated rows only): {exc}", "WARN")
             # Dedup unique (vendor, product, version) triples across the whole fleet first, which matters here since NVD
             # has no batch endpoint.
             endpoint_third_party_matches: Dict[str, List[Tuple[str, str, str]]] = {}
             unique_triples: set = set()
+            sibling_triples: Dict[Tuple[str, str, str], List[Tuple[str, str, str]]] = {}
             for rec in records:
                 if str(rec.get("Platform") or "").strip().lower() != "windows":
                     continue
@@ -6365,6 +6929,18 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                 for item in items if isinstance(items, list) else []:
                     if not isinstance(item, dict):
                         continue
+                    if engine["mode"] != "legacy" and identity_map:
+                        plan = endpointops_vulnkb.plan_installed_item(item, identity_map.get(endpointops_vulnkb.normalize_name(item.get("Name"))), catalogue)
+                        if plan["kind"] == "case":
+                            phase3_cases.setdefault(endpoint_identity, []).append(plan["case"])
+                        elif plan["kind"] == "assess" and plan["triple"] not in matched:
+                            matched.append(plan["triple"])
+                            unique_triples.add(plan["triple"])
+                            if plan.get("siblings"):
+                                sibling_triples[plan["triple"]] = plan["siblings"]
+                                unique_triples.update(plan["siblings"])
+                        if plan["kind"] != "skip" or not match_curated_windows_app(item.get("Name"), third_party_settings["apps"]):
+                            continue
                     version = str(item.get("Version") or "").strip()
                     if not version:
                         continue
@@ -6378,13 +6954,6 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                     third_party_scanned += 1
                 endpoint_third_party_matches[endpoint_identity] = matched
 
-            engine = vuln_engine_settings(config)
-            phase3_engine_mode = engine["mode"]
-            if engine["mode"] != "legacy":
-                try:
-                    run_vuln_kb_cycle(config, paths, records)
-                except Exception as exc:
-                    log(paths, f"Vulnerability knowledge base refresh failed before the scan (non-fatal; products already cached still match locally): {exc}", "WARN")
             engine_plan = endpointops_vulnkb.classify_triples(paths, unique_triples, engine["mode"]) if unique_triples else {}
             # Component-build gaps an administrator has approved a rule for:
             # the endpoint's own value of the approved field is compared with the component-build
@@ -6441,13 +7010,19 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                     cases = phase3_cases.setdefault(endpoint_identity, [])
                     for vendor, product, version in matched:
                         plan = engine_plan.get((vendor, product, version), {"source": "legacy", "results": []})
+                        if plan["source"] == "local" and not plan.get("decided"):
+                            for sib in sibling_triples.get((vendor, product, version), []):
+                                sib_plan = engine_plan.get(sib)
+                                if sib_plan and sib_plan["source"] == "local" and sib_plan.get("decided"):
+                                    plan, vendor, product = sib_plan, sib[0], sib[1]
+                                    break
                         if plan["source"] == "legacy":
                             cve_ids = endpointops_datastore.get_nvd_lookup_matches(paths, vendor, product, version)
                         elif plan["source"] == "unsynced":
                             cve_ids = []
                             cases.append({
                                 "target": f"nvd:{vendor}:{product}:*", "reason_code": endpointops_vulnkb.REASON_KB_NOT_SYNCED, "needs": "range cache",
-                                "detail": {"package": product, "version": version, "vendor": vendor},
+                                "detail": {"package": product, "version": version, "vendor": vendor, **_case_guidance(endpointops_vulnkb.REASON_KB_NOT_SYNCED)},
                             })
                         else:
                             cve_ids = []
@@ -6464,7 +7039,7 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                                             continue
                                     cases.append({
                                         "target": f"nvd:{vendor}:{product}:{result['cve_id']}", "reason_code": result["reason"], "needs": result["needs"],
-                                        "detail": {"package": product, "version": version, "vendor": vendor, "cve_id": result["cve_id"], "criteria": result["criteria"]},
+                                        "detail": {"package": product, "version": version, "vendor": vendor, "cve_id": result["cve_id"], "criteria": result["criteria"], **_case_guidance(result["reason"], vendor, product)},
                                     })
                         for cve_id in cve_ids:
                             findings.append({
@@ -6473,6 +7048,7 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                                 "ecosystem": f"NVD:{vendor}:{product}",
                                 "vuln_id": cve_id,
                             })
+                    cases[:] = endpointops_vulnkb.coalesce_cases(cases)
                     third_party_unresolved += len(cases)
                     phase3_endpoint_findings[endpoint_identity].extend(findings)
                     if findings:
@@ -7824,6 +8400,28 @@ def config_leaf_changes(old: Any, new: Any, limit: int = 300) -> List[Dict[str, 
     return out
 
 
+# Top-level sections the server itself reads or writes that the config template does not list (the template is the schema the
+# PowerShell configurator enforces key by key). Anything else that is not in the template is a typo or a stale client.
+SERVER_OWNED_CONFIG_SECTIONS = ("Security", "MaintenanceWindows", "WinGetCache", "VulnScan")
+
+
+def reject_unknown_config_sections(body: Dict[str, Any], stored: Dict[str, Any]) -> None:
+    """A saved config that carries a top-level section nothing reads is stored silently, and the PowerShell configurator then
+    refuses to open the whole file ('Unexpected property is not in the template'). So a new unknown section is refused with a
+    plain error instead. A section already in the stored config stays savable, so an install that already has one is never
+    locked out of saving; it is not added to."""
+    template = read_json(TOOLKIT_ROOT / "EndpointOps.config.template.json", {})
+    known = set(template) if isinstance(template, dict) else set()
+    known |= set(SERVER_OWNED_CONFIG_SECTIONS)
+    known |= set(stored) if isinstance(stored, dict) else set()
+    unknown = sorted(str(k) for k in body if k not in known)
+    if unknown:
+        raise ValueError(
+            "Unknown configuration section" + ("s" if len(unknown) > 1 else "") + ": " + ", ".join(unknown[:5])
+            + ". Nothing was saved. Check the spelling against the settings you meant to change; the sections this server understands are listed in "
+            "EndpointOps.config.template.json.")
+
+
 def merge_config_changes(stored: Any, changes: Any) -> Any:
     """Lays a partial config save over the stored config: objects are merged key by key, everything else (values and
     lists) replaces what was there. Never mutates its inputs."""
@@ -7833,6 +8431,25 @@ def merge_config_changes(stored: Any, changes: Any) -> Any:
             out[key] = merge_config_changes(stored.get(key), value) if key in stored else value
         return out
     return changes
+
+
+# The sections a Patch Admin may read and change without being an administrator: what the Update Options and WinGet pages edit.
+# Nothing here decides who can sign in, what is trusted or what endpoints execute (FLEET_EXECUTION_CONFIG_FIELDS), so no step-up
+# is asked; every change is audited like a config save.
+PATCH_POLICY_SECTIONS = ("UpdateOptions", "UpdateOptionsRules", "DeliveryOptimization", "Winget", "WinGetPrereq", "PackageCatalog")
+
+
+def patch_policy_slice(config: Dict[str, Any]) -> Dict[str, Any]:
+    return {key: config[key] for key in PATCH_POLICY_SECTIONS if key in config}
+
+
+def apply_patch_policy(stored: Dict[str, Any], body: Dict[str, Any]) -> Dict[str, Any]:
+    """The stored config with only PATCH_POLICY_SECTIONS taken from body. Anything else in body is ignored."""
+    out = dict(stored)
+    for key in PATCH_POLICY_SECTIONS:
+        if key in body:
+            out[key] = merge_config_changes(stored.get(key), body[key]) if key in stored else body[key]
+    return out
 
 
 _MISSING = object()
@@ -10229,7 +10846,7 @@ def _selfcheck_timer_fact(name: str, expected_on: bool) -> Dict[str, Any]:
     return fact
 
 
-def _selfcheck_trust_fact(name: str, path: Path, cert_key: str, required: bool) -> Dict[str, Any]:
+def _selfcheck_trust_fact(name: str, path: Path, cert_key: str, required: bool, key_fingerprint_key: str = "") -> Dict[str, Any]:
     fact: Dict[str, Any] = {"name": name, "required": required}
     try:
         if not path.exists():
@@ -10252,6 +10869,8 @@ def _selfcheck_trust_fact(name: str, path: Path, cert_key: str, required: bool) 
                 certs.append({"not_after": na})
             except Exception:
                 continue
+        if key_fingerprint_key:
+            certs.extend({"not_after": None} for fpr in list_value(data.get(key_fingerprint_key)) if str(fpr).strip())
         fact["certs"] = certs
         fact["state"] = "ok" if certs else "empty"
     except json.JSONDecodeError:
@@ -10309,7 +10928,7 @@ def collect_selfcheck_facts(config: Dict[str, Any], paths: Dict[str, Path]) -> D
     tu = nested(config, "ToolkitUpdate")
     facts["trust"] = [
         _selfcheck_trust_fact("agent update", DEFAULT_AGENT_UPDATE_TRUST_FILE, "TrustedUpdateSigningCertificates", bool_value(nested(config, "AgentUpdate").get("Enabled"), False)),
-        _selfcheck_trust_fact("toolkit update", Path(str(tu.get("ToolkitTrustFile") or "/etc/endpointops-privileged/toolkit-update-trust.json")), "TrustedSigningCertificates", False),
+        _selfcheck_trust_fact("toolkit update", Path(str(tu.get("ToolkitTrustFile") or "/etc/endpointops-privileged/toolkit-update-trust.json")), "TrustedSigningCertificates", False, "TrustedGitTagSigningFingerprints"),
         _selfcheck_trust_fact("licence authority", DEFAULT_LICENSING_AUTHORITY_TRUST_FILE, "TrustedLicensingAuthorityCertificates", bool_value(nested(config, "Conform").get("Enabled"), False)),
         _selfcheck_trust_fact("conform policy", DEFAULT_CONFORM_POLICY_TRUST_FILE, "TrustedPolicySigningCertificates", False),
     ]
@@ -10746,6 +11365,14 @@ def build_agent_logs(config: Dict[str, Any], paths: Dict[str, Path], query: str 
             v = data.get(key)
             if v:
                 messages.append(json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v))
+        # A check-in can succeed while the agent's own update inside it failed. That has to show here with its cause,
+        # not as a bare "Report received: status=Success".
+        update_block = data.get('AgentUpdate') if isinstance(data.get('AgentUpdate'), dict) else {}
+        if bool_value(update_block.get('Failed'), False):
+            failure_text = str(update_block.get('Message') or update_block.get('Error') or '').strip()[:500]
+            explained = explain_agent_update_failure(failure_text)
+            messages.insert(0, f"Agent update failed: {failure_text or 'the agent gave no reason'}. Cause: {explained['Cause']} Next step: {explained['NextAction']}")
+            severity = 'error'
         if not messages:
             messages.append(f"Report received: status={status}, compliance={_report_compliance_label(data)}")
         row = {'Time': str(data.get('GeneratedAt') or data.get('LastRun') or data.get('EndedAt') or ''), 'Endpoint': host, 'Level': severity, 'Source': 'agent-report', 'Message': ' | '.join(messages)[:2000], 'RunId': str(data.get('RunId') or fp.stem), 'File': str(fp) if include_paths else ''}
@@ -12478,6 +13105,11 @@ def agent_rollout_state(paths: Dict[str, Path]) -> Dict[str, Any]:
     return state
 
 
+# Every read-modify-write of the rollout file takes this lock. Two admins pressing Pause and Widen together, or an automatic
+# pause landing while an administrator widens, must not be able to overwrite each other's change.
+ROLLOUT_STATE_LOCK = threading.RLock()
+
+
 def save_agent_rollout_state(paths: Dict[str, Path], state: Dict[str, Any]) -> None:
     write_json_atomic(agent_rollout_path(paths), state, 0o640)
 
@@ -12521,10 +13153,27 @@ def require_staged_rollout(config: Dict[str, Any]) -> bool:
     return bool_value(nested(config, "AgentUpdate").get("RequireStagedRollout"), False)
 
 
-def rollout_allows_update(config: Dict[str, Any], state: Dict[str, Any], agent_id: Any) -> bool:
+def rollout_halt_holds(state: Dict[str, Any], latest: Any = None) -> bool:
+    """True when a halted rollout is still holding the build it was rolling out. Halt means stop, so the halted build must not
+    reach the endpoints that were still waiting for it (dropping the ring gate would have sent it to the whole fleet at once).
+    The hold ends when a newer build is advertised or when an administrator starts a new rollout. `latest` is the version about
+    to be offered; None means it is not known, which holds."""
+    if state.get("Active") or not bool_value(state.get("Halted"), False):
+        return False
+    held = str(state.get("HaltedVersion") or state.get("TargetVersion") or "").strip()
+    if not held:
+        return False
+    if latest is None:
+        return True
+    return not version_newer(latest, held)
+
+
+def rollout_allows_update(config: Dict[str, Any], state: Dict[str, Any], agent_id: Any, latest: Any = None) -> bool:
     """Gate the update advertisement for one agent. Pure + deterministic so the
     same inputs always decide the same way (and it is unit-tested directly)."""
     if not state.get("Active"):
+        if rollout_halt_holds(state, latest):
+            return False
         # No active campaign: ship normally, unless the site has made staged rollout mandatory, in which case
         # nothing ships without an explicit rollout.
         return not require_staged_rollout(config)
@@ -12534,6 +13183,8 @@ def rollout_allows_update(config: Dict[str, Any], state: Dict[str, Any], agent_i
 
 
 def rollout_hold_reason(state: Dict[str, Any], agent_id: Any) -> str:
+    if not state.get("Active") and bool_value(state.get("Halted"), False):
+        return f"The staged rollout to v{state.get('HaltedVersion') or state.get('TargetVersion')} was halted, so this version is held back. Start a new rollout to release it."
     if bool_value(state.get("Paused"), False):
         return "Staged rollout is paused."
     return f"Holding for staged rollout (this agent is outside the active {_active_stage_percent(state)}% ring)."
@@ -12548,8 +13199,9 @@ def compute_rollout_progress(config: Dict[str, Any], paths: Dict[str, Path], sta
     target = str(state.get("TargetVersion") or "").strip()
     active_pct = _active_stage_percent(state)
     stage_stats = [{"Name": s.get("Name"), "Percent": clamp_int(s.get("Percent"), 100, 0, 100),
-                    "total": 0, "onTarget": 0, "stale": 0} for s in stages]
-    total = on_target = eligible = eligible_on_target = errored = 0
+                    "total": 0, "onTarget": 0, "stale": 0, "failed": 0} for s in stages]
+    total = on_target = eligible = eligible_on_target = errored = update_failed = 0
+    failed_hosts: List[str] = []
     for ep in endpoints:
         if bool_value(ep.get("Retired"), False):
             continue
@@ -12561,14 +13213,24 @@ def compute_rollout_progress(config: Dict[str, Any], paths: Dict[str, Path], sta
             on_target += 1
         # Which ring first includes this agent (for the per-ring breakdown).
         ring = next((i for i, s in enumerate(stage_stats) if b < s["Percent"]), len(stage_stats) - 1)
+        # An endpoint that tried the update and could not apply it. It stays on the old version, so without this it would
+        # look the same as one that has simply not checked in yet.
+        failed = (not is_on_target) and isinstance(ep.get("AgentUpdateFailure"), dict) and bool(ep.get("AgentUpdateFailure"))
         if 0 <= ring < len(stage_stats):
             stage_stats[ring]["total"] += 1
             stage_stats[ring]["onTarget" if is_on_target else "stale"] += 1
+            if failed:
+                stage_stats[ring]["failed"] += 1
         if b < active_pct:
             eligible += 1
             if is_on_target:
                 eligible_on_target += 1
-            if str(ep.get("Status") or "").lower() in {"error", "failed"}:
+            if failed:
+                update_failed += 1
+                errored += 1
+                if len(failed_hosts) < 10:
+                    failed_hosts.append(str(ep.get("Hostname") or ep.get("AgentId") or ""))
+            elif str(ep.get("Status") or "").lower() in {"error", "failed"}:
                 errored += 1
     healthy_pct = int(round(100 * eligible_on_target / eligible)) if eligible else 0
     return {
@@ -12576,7 +13238,7 @@ def compute_rollout_progress(config: Dict[str, Any], paths: Dict[str, Path], sta
         "overall": {"total": total, "onTarget": on_target, "activePercent": active_pct,
                     "currentStage": int(state.get("CurrentStage") or 0),
                     "eligible": eligible, "eligibleOnTarget": eligible_on_target,
-                    "errored": errored, "healthyPercent": healthy_pct},
+                    "errored": errored, "updateFailed": update_failed, "failedHosts": failed_hosts, "healthyPercent": healthy_pct},
     }
 
 
@@ -12597,9 +13259,12 @@ def agent_rollout_status(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict
     state = agent_rollout_state(paths)
     progress = compute_rollout_progress(config, paths, state)
     fleet_paused = fleet_rollout_paused(config)
+    held = rollout_halt_holds(state, None)
     return {"ok": True, "rollout": state, "progress": progress, "complete": rollout_is_complete(state, progress.get("overall") or {}),
             "requireStaged": require_staged_rollout(config), "advertisedVersion": VERSION,
             "fleetPaused": fleet_paused,
+            "haltedHold": {"Holding": held, "Version": str(state.get("HaltedVersion") or state.get("TargetVersion") or ""),
+                           "Meaning": "A halted rollout is still holding this version back. No endpoint is being offered it until a new rollout is started."} if held else {"Holding": False},
             "stalled": endpointops_health_insights.stalled_ring(
                 state, progress, datetime.now(timezone.utc), endpointops_health_insights.stall_days(nested(config, "AgentUpdate")), bool(fleet_paused))}
 
@@ -12613,39 +13278,166 @@ def _rollout_history(state: Dict[str, Any], action: str, actor: str, reason: str
     state["History"] = hist[-50:]
 
 
+def _highest_advertised_agent_version(config: Dict[str, Any]) -> str:
+    best = VERSION
+    try:
+        update = agent_update_settings(config)
+        for key in ("windows_version", "linux_version", "macos_version"):
+            if version_newer(update.get(key), best):
+                best = str(update.get(key))
+    except Exception:
+        pass
+    return best
+
+
 def start_agent_rollout(config: Dict[str, Any], paths: Dict[str, Path], body: Dict[str, Any], actor: str) -> Dict[str, Any]:
     stages = _normalise_stages(body.get("Stages") or body.get("stages") or DEFAULT_ROLLOUT_STAGES)
     target = str(body.get("TargetVersion") or body.get("targetVersion") or VERSION).strip() or VERSION
-    state = {"Active": True, "Paused": False, "TargetVersion": target, "Stages": stages, "CurrentStage": 0,
-             "StartedAt": now_iso(), "StartedBy": actor, "UpdatedAt": now_iso(), "UpdatedBy": actor}
-    _rollout_history(state, "start", actor)
-    save_agent_rollout_state(paths, state)
+    offered = _highest_advertised_agent_version(config)
+    if version_newer(target, offered):
+        raise ValueError(f"This server offers v{offered}, so no endpoint can be rolled out to v{target}. Choose v{offered} (or an older version) as the target, or update the server first.")
+    with ROLLOUT_STATE_LOCK:
+        existing = agent_rollout_state(paths)
+        if existing.get("Active"):
+            overall = compute_rollout_progress(config, paths, existing).get("overall") or {}
+            if not rollout_is_complete(existing, overall):
+                # Starting over would also clear a pause, quietly releasing a build somebody froze on purpose.
+                raise ValueError(f"A staged rollout to v{existing.get('TargetVersion')} is already running" + (" and is paused" if bool_value(existing.get("Paused"), False) else "")
+                                 + ". Let it finish, or halt it first, before starting another.")
+        state = {"Active": True, "Paused": False, "TargetVersion": target, "Stages": stages, "CurrentStage": 0,
+                 "StartedAt": now_iso(), "StartedBy": actor, "UpdatedAt": now_iso(), "UpdatedBy": actor}
+        if isinstance(existing.get("History"), list):
+            state["History"] = existing["History"]
+        _rollout_history(state, "start", actor)
+        save_agent_rollout_state(paths, state)
     audit_event(config, paths, f"Agent-update staged rollout started for v{target} ({len(stages)} rings)", actor=actor, result="Success", category="System")
     return agent_rollout_status(config, paths)
 
 
-def _mutate_rollout(config: Dict[str, Any], paths: Dict[str, Path], actor: str, action: str, reason: str = "") -> Dict[str, Any]:
-    state = agent_rollout_state(paths)
-    if not state.get("Active"):
-        raise ValueError("No staged rollout is currently active.")
-    stages = state.get("Stages") or []
-    if action == "advance":
-        state["CurrentStage"] = min(int(state.get("CurrentStage") or 0) + 1, max(0, len(stages) - 1))
-    elif action == "pause":
-        state["Paused"] = True
-        state["PauseReason"] = reason
-    elif action == "resume":
-        state["Paused"] = False
-        state["PauseReason"] = ""
-    elif action == "halt":
-        state["Active"] = False
-    else:
-        raise ValueError(f"Unknown rollout action: {action}")
-    state["UpdatedAt"] = now_iso(); state["UpdatedBy"] = actor
-    _rollout_history(state, action, actor, reason)
-    save_agent_rollout_state(paths, state)
+def _mutate_rollout(config: Dict[str, Any], paths: Dict[str, Path], actor: str, action: str, reason: str = "", acknowledge_failures: bool = False) -> Dict[str, Any]:
+    with ROLLOUT_STATE_LOCK:
+        state = agent_rollout_state(paths)
+        if not state.get("Active"):
+            raise ValueError("No staged rollout is currently active.")
+        stages = state.get("Stages") or []
+        if action == "advance":
+            overall = compute_rollout_progress(config, paths, state).get("overall") or {}
+            failed = int(overall.get("updateFailed") or 0)
+            if failed and not acknowledge_failures and int(state.get("CurrentStage") or 0) < max(0, len(stages) - 1):
+                names = ", ".join(overall.get("failedHosts") or [])
+                raise ValueError(f"{failed} endpoint(s) in the current ring could not apply v{state.get('TargetVersion')} ({names}). Widening now would send the same build to more endpoints. "
+                                 "Open each endpoint to read why the update failed and fix it, or pause or halt the rollout. If you have looked at the failures and still want to widen, confirm that when you widen.")
+            state["CurrentStage"] = min(int(state.get("CurrentStage") or 0) + 1, max(0, len(stages) - 1))
+        elif action == "pause":
+            state["Paused"] = True
+            state["PauseReason"] = reason
+        elif action == "resume":
+            state["Paused"] = False
+            state["PauseReason"] = ""
+        elif action == "halt":
+            # Halt means stop. Unless the rollout had already reached everyone, the build stays held (see rollout_halt_holds)
+            # instead of the ring gate simply disappearing and the build going to every remaining endpoint.
+            overall = compute_rollout_progress(config, paths, state).get("overall") or {}
+            finished = rollout_is_complete(state, dict(overall))
+            state["Active"] = False
+            state["Paused"] = False
+            if not finished:
+                state["Halted"] = True
+                state["HaltedVersion"] = str(state.get("TargetVersion") or "")
+        else:
+            raise ValueError(f"Unknown rollout action: {action}")
+        state["UpdatedAt"] = now_iso(); state["UpdatedBy"] = actor
+        _rollout_history(state, action, actor, reason)
+        save_agent_rollout_state(paths, state)
     audit_event(config, paths, f"Agent-update staged rollout: {action} (stage {state.get('CurrentStage')})", actor=actor, result="Success", category="System", details={"Reason": reason} if reason else None)
     return agent_rollout_status(config, paths)
+
+
+def explain_agent_update_failure(message: str) -> Dict[str, str]:
+    """The agent's own error text, in plain words, with what to do next. The raw text is kept beside it."""
+    text = str(message or "")
+    low = text.lower()
+    table = [
+        ("hash mismatch", "The file the endpoint downloaded did not match its checksum, so it was thrown away.",
+         "Check for a proxy or security product that rewrites downloads, then let the endpoint try again at its next check-in. If it keeps happening, re-sign the agent files on the server."),
+        ("signing key is not pinned", "The update was signed with a key this endpoint does not trust.",
+         "Pin the update signing key under Agent update trust. The endpoint picks the change up at its next check-in and retries."),
+        ("no trusted update signing certificates", "This endpoint has no update signing certificate pinned, so it cannot check an update.",
+         "Pin the update signing certificate under Agent update trust. The endpoint picks the change up at its next check-in."),
+        ("signature verification failed", "The update's signature did not verify against the certificate this endpoint trusts.",
+         "Re-sign the agent files on the server with the pinned key, or pin the key that signed them, then let the endpoint retry."),
+        ("authenticode", "The update is not signed with the code-signing certificate this endpoint trusts.",
+         "Sign the agent files with the EndpointOps code-signing certificate and confirm that certificate is pinned on the endpoint."),
+        ("does not advance", "The endpoint refused an update that would not move it to a newer version.",
+         "Nothing to fix on the endpoint. Check the version the server offers."),
+        ("too old", "The signed manifest is older than this endpoint allows.",
+         "Re-sign the agent files so the manifest is fresh."),
+        ("artifacttrust is missing", "The server sent the update without its signature, and this endpoint requires one.",
+         "Sign the agent files on the server (the signing step has not been run for this version)."),
+        ("rolled back", "The update failed partway and the endpoint restored the previous version.",
+         "Open the endpoint's agent log for the file or permission problem, fix it, and the endpoint retries at its next check-in."),
+    ]
+    for needle, cause, action in table:
+        if needle in low:
+            return {"Cause": cause, "NextAction": action}
+    return {"Cause": "The endpoint could not apply the update: " + (text[:200] or "no reason was reported") + ".",
+            "NextAction": "Open the endpoint's agent log to read the full error. The endpoint retries at its next check-in."}
+
+
+def record_agent_update_outcome(config: Dict[str, Any], paths: Dict[str, Path], endpoint: Dict[str, Any], report: Dict[str, Any]) -> bool:
+    """Keeps what the agent reported about its own update attempt on the endpoint record. Until now it only reached the raw
+    report file, so an endpoint that downloaded an update and refused it looked identical to one that had not checked in yet:
+    no rollout health, no ring failure count, nothing to read. Returns True when a failure that is new (or whose reason
+    changed) was recorded, so the caller can decide whether the rollout should react."""
+    block = report.get("AgentUpdate") if isinstance(report, dict) else None
+    if not isinstance(block, dict) or not bool_value(block.get("Attempted"), False):
+        return False
+    now = now_iso()
+    target = str(block.get("LatestVersion") or "")[:64]
+    if bool_value(block.get("Updated"), False):
+        endpoint.pop("AgentUpdateFailure", None)
+        endpoint["LastAgentUpdate"] = {"At": now, "Outcome": "updated", "Version": target}
+        return False
+    if not bool_value(block.get("Failed"), False):
+        # Attempted and nothing to do (current, held by the rollout, disabled): not a failure, and not worth overwriting a
+        # recorded failure with. A failure is cleared when the endpoint reports the new version or a successful update.
+        return False
+    message = str(block.get("Message") or "").strip()[:500]
+    prev = endpoint.get("AgentUpdateFailure") if isinstance(endpoint.get("AgentUpdateFailure"), dict) else {}
+    same = str(prev.get("TargetVersion") or "") == target
+    count = (int(prev.get("Count") or 0) + 1) if same else 1
+    explained = explain_agent_update_failure(message)
+    endpoint["AgentUpdateFailure"] = {"At": now, "FirstAt": str(prev.get("FirstAt") or now) if same else now, "TargetVersion": target, "Count": min(count, 100000),
+                                      "Message": message, "Cause": explained["Cause"], "NextAction": explained["NextAction"]}
+    endpoint["LastAgentUpdate"] = {"At": now, "Outcome": "failed", "Version": target, "Message": message}
+    changed = (not same) or str(prev.get("Message") or "") != message
+    if changed:
+        audit_event(config, paths, "Agent update failed on endpoint", actor="system", result="Failure", category="Standard",
+                    affected=[str(endpoint.get("Hostname") or endpoint.get("AgentId") or "")],
+                    details={"TargetVersion": target, "Error": message, "Cause": explained["Cause"], "NextAction": explained["NextAction"]})
+    return changed
+
+
+def maybe_auto_pause_rollout(config: Dict[str, Any], paths: Dict[str, Path]) -> bool:
+    """Pauses an active rollout when its eligible endpoints are failing to apply the build: at AgentUpdate.AutoPauseAfterFailures
+    failures (default 3, 0 turns it off) or when half of a small ring has failed, whichever comes first. Pausing only stops new
+    endpoints being offered the build, so it never needs an administrator's step-up; resuming still does."""
+    threshold = clamp_int(nested(config, "AgentUpdate").get("AutoPauseAfterFailures"), 3, 0, 1000)
+    if threshold <= 0:
+        return False
+    with ROLLOUT_STATE_LOCK:
+        state = agent_rollout_state(paths)
+        if not state.get("Active") or bool_value(state.get("Paused"), False):
+            return False
+        overall = compute_rollout_progress(config, paths, state).get("overall") or {}
+        failed = int(overall.get("updateFailed") or 0)
+        eligible = int(overall.get("eligible") or 0)
+        if failed < 1 or failed < min(threshold, max(1, (eligible + 1) // 2)):
+            return False
+        names = ", ".join(overall.get("failedHosts") or [])
+        _mutate_rollout(config, paths, "system", "pause",
+                        f"Paused automatically: {failed} of {eligible} endpoint(s) in the active ring could not apply v{state.get('TargetVersion')} ({names}). Open them to read why, fix the cause, then resume.")
+    return True
 
 
 def handle_agent_update(config: Dict[str, Any], paths: Dict[str, Path], headers: Any, body: Dict[str, Any]) -> Dict[str, Any]:
@@ -12680,7 +13472,7 @@ def handle_agent_update(config: Dict[str, Any], paths: Dict[str, Path], headers:
     # Staged rollout: an update exists, but this agent may not be in the active
     # ring yet (or the rollout is paused). Hold it without erroring.
     rollout = agent_rollout_state(paths)
-    if fleet_rollout_paused(config) or not rollout_allows_update(config, rollout, endpoint.get("AgentId")):
+    if fleet_rollout_paused(config) or not rollout_allows_update(config, rollout, endpoint.get("AgentId"), latest):
         reason = "Fleet rollout is paused." if fleet_rollout_paused(config) else rollout_hold_reason(rollout, endpoint.get("AgentId"))
         return {"ok": True, "UpdateAvailable": False, "CurrentVersion": current, "LatestVersion": latest, "Reason": reason, "RolloutHeld": True, "Now": now_iso()}
     if not agent_path.exists() or not agent_path.is_file():
@@ -12759,7 +13551,7 @@ def handle_agent_conform_broker_update(config: Dict[str, Any], paths: Dict[str, 
     if current_sha256 == server_sha256:
         return {"ok": True, "UpdateAvailable": False, "CurrentSha256": current_sha256, "Now": now_iso()}
     rollout = agent_rollout_state(paths)
-    if fleet_rollout_paused(config) or not rollout_allows_update(config, rollout, endpoint.get("AgentId")):
+    if fleet_rollout_paused(config) or not rollout_allows_update(config, rollout, endpoint.get("AgentId"), VERSION):
         reason = "Fleet rollout is paused." if fleet_rollout_paused(config) else rollout_hold_reason(rollout, endpoint.get("AgentId"))
         return {"ok": True, "UpdateAvailable": False, "CurrentSha256": current_sha256, "Reason": reason, "RolloutHeld": True, "Now": now_iso()}
     response = {
@@ -13295,6 +14087,23 @@ def _find_cache_node(config: Dict[str, Any], name: str) -> Dict[str, Any]:
     return node
 
 
+class CacheNodeSetupError(PermissionError, RuntimeError):
+    """A cache-node management call that cannot work until an admin finishes
+    a setup step for that node. `code` is a stable machine-readable cause the
+    console turns into a plain-language message plus a one-click next action:
+      node-not-pinned  this server has not pinned the node's certificate yet
+      node-no-token    the node was registered without a management token
+      node-pin-mismatch  the node now presents a different certificate
+      node-token-rejected  the node refused this server's management token
+    It stays a PermissionError (and a RuntimeError, as a node's own refusal
+    always was) so existing callers that catch either keep working; the POST handler answers
+    it with 409 and the code rather than an authorization-style 403."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
 def _curate_cache_node_connect_error(exc: Exception, name: str, host: str, port: int) -> RuntimeError:
     """Translate a raw socket/SSL exception from dialing a cache node's
     management API into an admin-actionable message, mirroring the curation
@@ -13341,12 +14150,12 @@ def call_cache_node(config: Dict[str, Any], node: Dict[str, Any], path: str, met
     if not url.lower().startswith("https://"):
         raise ValueError(f"Cache node '{name}' has no https:// Url configured.")
     if not management_token:
-        raise PermissionError(f"Cache node '{name}' has no ManagementToken -- reissue one (re-run the add-a-cache-node wizard, or the node was registered before cache management existed).")
+        raise CacheNodeSetupError("node-no-token", f"Cache node '{name}' has no management token, so this server cannot manage its cache. The node was registered before cache management existed or its record is incomplete. Remove it and add it again with Add a cache node, which issues a new token.")
     sec = nested(config, "UpdateProxyCache").get("Security")
     sec = sec if isinstance(sec, dict) else {}
     allow_insecure = bool_value(sec.get("AllowInsecureProxyTls"), False)
     if not pin and not allow_insecure:
-        raise PermissionError(f"Cache node '{name}' has no pinned TLS certificate -- run \"Fetch & pin now\" for this node before managing its cache.")
+        raise CacheNodeSetupError("node-not-pinned", f"Not trusted yet: this server has not pinned cache node '{name}'s certificate, so it will not manage the node's cache. Run \"Fetch & pin now\" for this node (Settings > Cache & proxy nodes), then try again.")
 
     parsed = urlparse(url)
     host = parsed.hostname or ""
@@ -13366,7 +14175,7 @@ def call_cache_node(config: Dict[str, Any], node: Dict[str, Any], path: str, met
             der = conn.sock.getpeercert(binary_form=True)  # type: ignore[union-attr]
             actual = hashlib.sha256(der).hexdigest() if der else ""
             if not actual or not hmac.compare_digest(actual, pin):
-                raise PermissionError(f"Cache node '{name}' presented a TLS certificate that does not match its pinned thumbprint -- refusing to proceed (possible node replacement; re-pin deliberately if expected).")
+                raise CacheNodeSetupError("node-pin-mismatch", f"Cache node '{name}' now presents a different TLS certificate than the one this server pinned, so it refused to continue. If you replaced or rebuilt the node, run \"Fetch & pin now\" again to trust the new certificate. If you did not, treat this as a possible impersonation and check the node.")
         headers = {"Authorization": "Bearer " + management_token, "Accept": "application/json"}
         raw_body: Optional[bytes] = None
         if body is not None:
@@ -13379,6 +14188,9 @@ def call_cache_node(config: Dict[str, Any], node: Dict[str, Any], path: str, met
             parsed_body = json.loads(data.decode("utf-8")) if data else {}
         except Exception:
             parsed_body = {}
+        if resp.status in (401, 403):
+            error = parsed_body.get("error") if isinstance(parsed_body, dict) else None
+            raise CacheNodeSetupError("node-token-rejected", f"Cache node '{name}' refused this server's management token (HTTP {resp.status}{': ' + str(error) if error else ''}). The node's cache management is switched off, or its token no longer matches the one this server holds. Remove the node and add it again with Add a cache node to issue a matching token, or check that AllowCacheManagement is on in the node's config.")
         if resp.status >= 400:
             error = parsed_body.get("error") if isinstance(parsed_body, dict) else None
             raise RuntimeError(f"Cache node '{name}' returned HTTP {resp.status}: {error or data[:200]}")
@@ -14596,6 +15408,9 @@ def handle_agent_checkin(config: Dict[str, Any], paths: Dict[str, Path], headers
         audit_event(config, paths, "Endpoint hostname claim ignored", actor=str(endpoint.get("AgentId") or ""), source_ip=source_ip, result="Blocked", category="Standard", affected=[claimed_hostname], details={"Reason": "The name is already the stored name of a different endpoint."})
         body = dict(body); body["Hostname"] = str(endpoint.get("Hostname") or "")
     endpoint.update({"Hostname": str(body.get("Hostname") or endpoint.get("Hostname") or ""), "Platform": str(body.get("Platform") or endpoint.get("Platform") or ""), "OS": body.get("OS") or endpoint.get("OS") or "", "MachineGuid": str(body.get("MachineGuid") or endpoint.get("MachineGuid") or ""), "AgentVersion": str(body.get("AgentVersion") or endpoint.get("AgentVersion") or ""), "LastCheckIn": now_iso(), "LastSourceIp": source_ip, "Status": "Quarantined" if bool_value(endpoint.get("Quarantined"), False) else "Online"})
+    failure = endpoint.get("AgentUpdateFailure")
+    if isinstance(failure, dict) and failure.get("TargetVersion") and not version_newer(failure.get("TargetVersion"), endpoint.get("AgentVersion")):
+        endpoint.pop("AgentUpdateFailure", None)  # the endpoint reached the version it could not install before
     copy_agent_os_metadata(body, endpoint)
     maybe_queue_windows_rescan(config, paths, endpoint)
     copy_agent_compliance_metadata(body, endpoint)
@@ -14603,11 +15418,12 @@ def handle_agent_checkin(config: Dict[str, Any], paths: Dict[str, Path], headers
     copy_agent_inventory_metadata(body, endpoint, config)
     copy_agent_update_proxy_metadata(body, endpoint)
     record_known_packages_from_inventory(paths, body, endpoint.get("Platform") or "")
+    maybe_queue_vuln_assessment(config, paths, endpoint, body)
     paused = fleet_rollout_paused(config)
     update = agent_update_settings(config)
     platform_lower = str(endpoint.get("Platform") or "").lower()
     latest_for_platform = update["windows_version"] if "win" in platform_lower else (update["macos_version"] if ("mac" in platform_lower or "darwin" in platform_lower or "osx" in platform_lower) else update["linux_version"])
-    update_available = (not paused) and update["enabled"] and update["allow_server_directed"] and version_newer(latest_for_platform, endpoint.get("AgentVersion")) and rollout_allows_update(config, agent_rollout_state(paths), endpoint.get("AgentId"))
+    update_available = (not paused) and update["enabled"] and update["allow_server_directed"] and version_newer(latest_for_platform, endpoint.get("AgentVersion")) and rollout_allows_update(config, agent_rollout_state(paths), endpoint.get("AgentId"), latest_for_platform)
     response = {"ok": True, "Now": now_iso(), "CheckInIntervalMinutes": settings["checkin_minutes"], "NextAgentUpdateCheckMinutes": settings["checkin_minutes"], "ServerUrl": settings["server_url"], "AgentUpdateAvailable": update_available, "RolloutPaused": paused, "LatestWindowsAgentVersion": update["windows_version"], "LatestLinuxAgentVersion": update["linux_version"], "LatestMacOSAgentVersion": update["macos_version"], "SoftwareInventory": software_inventory_settings(config), "NeighbourDiscovery": neighbour_discovery_settings(config), "HardwareInventory": hardware_inventory_settings(config), "BitLockerEscrow": bitlocker_escrow_settings(config, paths), "ServiceChecks": service_checks_settings(config), "ComplianceProducts": compliance_products_settings(config),"Conform": conform_agent_settings(config), "TrayCompanion": tray_companion_settings(config), "UserPrompt": user_prompt_settings(config), "Branding": user_prompt_branding_settings(config, paths), "AgentUpdateTrust": agent_update_trust_settings(config),"WinGetPrereq": wingetcache_public_settings(config), "LinuxAppUpdates": linux_app_updates_settings(config), "MacOSAppUpdates": macos_app_updates_settings(config), "WindowsAppUpdates": windows_app_updates_settings(config), "UpdateProxyCache": update_proxy_cache_config_for_checkin(config)}
     # Explicit, so the agent deletes its stored failure only when THIS server
     # has kept it. An agent upgraded ahead of its server must not discard a
@@ -15157,6 +15973,10 @@ def agent_fleet_job_approved_dir(paths: Dict[str, Path]) -> Path:
     return paths["data_dir"] / "agent-fleet-job-approved"
 
 
+# What stopped the last attempt to apply broker-approved fleet jobs, for the operations feed. Empty when the last attempt was clean.
+_FLEET_HANDOFF_ERROR = ""
+
+
 def apply_approved_fleet_jobs(config: Dict[str, Any], paths: Dict[str, Path]) -> int:
     """Picks up agent-fleet-job descriptors the root broker has approved
     (run_agent_fleet_job() in endpointops-privileged-helper.py) and applies
@@ -15165,14 +15985,26 @@ def apply_approved_fleet_jobs(config: Dict[str, Any], paths: Dict[str, Path]) ->
     so this is the other half of the handoff. Best-effort and idempotent:
     called opportunistically from several places below, safe to call often
     and safe to retry on transient failure (the descriptor is only removed
-    once its jobs are durably written)."""
+    once its jobs are durably written, and a job Id already stored is not
+    added twice, so a retry after a crash between the two steps cannot double-queue)."""
+    global _FLEET_HANDOFF_ERROR
     approved_dir = agent_fleet_job_approved_dir(paths)
     applied = 0
-    if not approved_dir.exists():
+    try:
+        if not approved_dir.exists():
+            _FLEET_HANDOFF_ERROR = ""
+            return applied
+        # os.listdir, not Path.glob: glob swallows a permission error and returns nothing, which is exactly the silent failure to catch.
+        descriptors = [approved_dir / name for name in sorted(os.listdir(approved_dir)) if name.endswith(".json")]
+    except OSError as exc:
+        # A directory the web account cannot read means approved fleet jobs sit there unapplied and every queue request
+        # that calls this would otherwise fail on the listing.
+        _FLEET_HANDOFF_ERROR = f"The folder of approved fleet jobs ({approved_dir}) cannot be read by the web service: {exc}. Approved jobs are not being applied."
         return applied
+    _FLEET_HANDOFF_ERROR = ""
     settings = agent_api_settings(config, paths)
     jobs_file = settings["jobs_file"]
-    for descriptor_path in sorted(approved_dir.glob("*.json")):
+    for descriptor_path in descriptors:
         try:
             descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
             new_jobs = descriptor.get("Jobs") if isinstance(descriptor.get("Jobs"), list) else []
@@ -15182,16 +16014,139 @@ def apply_approved_fleet_jobs(config: Dict[str, Any], paths: Dict[str, Path]) ->
                     if not isinstance(data, dict):
                         data = {"Jobs": []}
                     existing = data.get("Jobs") if isinstance(data.get("Jobs"), list) else []
-                    existing.extend(new_jobs)
+                    known = {str(j.get("Id")) for j in existing if isinstance(j, dict) and j.get("Id")}
+                    fresh = [j for j in new_jobs if not (isinstance(j, dict) and str(j.get("Id") or "") in known)]
+                    existing.extend(fresh)
                     data["Jobs"] = existing[-1000:]
                     write_json_atomic(jobs_file, data, 0o640)
-                applied += len(new_jobs)
+                applied += len(fresh)
             descriptor_path.unlink(missing_ok=True)
-        except Exception:
+        except Exception as exc:
             # Leave the descriptor for the next call rather than risk silently
             # dropping an already root-approved fleet action on a transient error.
+            _FLEET_HANDOFF_ERROR = f"An approved fleet job could not be applied ({descriptor_path.name}): {exc}"
             continue
     return applied
+
+
+FLEET_UPDATE_JOB_MAX_AGE_DAYS = 14
+FLEET_UNINSTALL_JOB_MAX_AGE_DAYS = 30
+_FLEET_JOB_RECONCILE_AT = 0.0
+
+
+def _job_age_days(job: Dict[str, Any]) -> float:
+    try:
+        created = datetime.fromisoformat(str(job.get("CreatedAt") or "").replace("Z", "+00:00"))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - created).total_seconds() / 86400.0
+    except Exception:
+        return 0.0
+
+
+def fleet_job_finished_reason(config: Dict[str, Any], job: Dict[str, Any], endpoints: List[Dict[str, Any]]) -> str:
+    """Why an admin-queued fleet job has nothing left to do, or "" while it still has. Jobs used to live in jobs.json forever,
+    so the Overview counted them as "queued, not yet cleared" long after every endpoint had acted on them."""
+    job_type = str(job.get("Type") or "")
+    action = str(job.get("Action") or "")
+    live = [e for e in endpoints if not bool_value(e.get("Retired"), False) and not bool_value(e.get("Quarantined"), False)]
+    group = str(job.get("Group") or "").strip()
+    agent = str(job.get("AgentId") or "").strip()
+    tag = str(job.get("Tag") or "").strip()
+    if job_type == "AgentUpdate" and action == "UpdateAgent":
+        if agent:
+            targets = [e for e in live if str(e.get("AgentId") or "") == agent]
+        elif group == "*":
+            targets = live
+        elif group:
+            targets = [e for e in live if str(e.get("Group") or "") == group]
+        elif tag:
+            targets = [e for e in live if tag in set(public_endpoint_with_tags(e, config).get("Tags") or [])]
+        else:
+            return ""
+        current = agent_update_settings(config)
+
+        def wanted(ep: Dict[str, Any]) -> str:
+            plat = str(ep.get("Platform") or "").lower()
+            if "win" in plat:
+                return str(job.get("LatestWindowsAgentVersion") or current["windows_version"])
+            if "mac" in plat or "darwin" in plat or "osx" in plat:
+                return str(job.get("LatestMacOSAgentVersion") or current["macos_version"])
+            return str(job.get("LatestLinuxAgentVersion") or current["linux_version"])
+
+        if not any(version_newer(wanted(e), e.get("AgentVersion")) for e in targets):
+            return "every endpoint it was queued for is on that version or newer, or is no longer enrolled"
+        if _job_age_days(job) > FLEET_UPDATE_JOB_MAX_AGE_DAYS:
+            return f"it was queued more than {FLEET_UPDATE_JOB_MAX_AGE_DAYS} days ago and some endpoints never applied it"
+        return ""
+    if job_type == "AgentLifecycle" and action == "UninstallAgent":
+        target = next((e for e in endpoints if agent and str(e.get("AgentId") or "") == agent), None)
+        if target is None or bool_value(target.get("Retired"), False):
+            return "the endpoint is retired or no longer enrolled"
+        if _job_age_days(job) > FLEET_UNINSTALL_JOB_MAX_AGE_DAYS:
+            return f"it was queued more than {FLEET_UNINSTALL_JOB_MAX_AGE_DAYS} days ago and the endpoint has not applied it"
+    return ""
+
+
+def reconcile_fleet_jobs(config: Dict[str, Any], paths: Dict[str, Path], force: bool = False) -> int:
+    """Removes admin-queued agent update and uninstall jobs that have nothing left to do (see fleet_job_finished_reason), at most
+    once a minute unless forced. Returns how many were removed."""
+    global _FLEET_JOB_RECONCILE_AT
+    now = time.time()
+    if not force and now - _FLEET_JOB_RECONCILE_AT < 60:
+        return 0
+    _FLEET_JOB_RECONCILE_AT = now
+    settings = agent_api_settings(config, paths)
+    jobs_file = settings["jobs_file"]
+    data = read_json(jobs_file, {"Jobs": []})
+    if not isinstance(data, dict) or not isinstance(data.get("Jobs"), list) or not data["Jobs"]:
+        return 0
+    endpoints = load_store(settings["endpoints_file"], "Endpoints").get("Endpoints", [])
+    removed: List[Tuple[str, str]] = []
+    with JOBS_STORE_LOCK:
+        data = read_json(jobs_file, {"Jobs": []})
+        jobs = data.get("Jobs") if isinstance(data, dict) and isinstance(data.get("Jobs"), list) else []
+        keep: List[Any] = []
+        for job in jobs:
+            reason = fleet_job_finished_reason(config, job, endpoints) if isinstance(job, dict) else ""
+            if reason:
+                removed.append((str(job.get("Id") or ""), reason))
+            else:
+                keep.append(job)
+        if removed:
+            data["Jobs"] = keep
+            write_json_atomic(jobs_file, data, 0o640)
+    if removed:
+        audit_event(config, paths, f"{len(removed)} queued fleet job(s) completed and cleared", actor="system", result="Success", category="Standard",
+                    details={"Cleared": [{"Id": i, "Why": r} for i, r in removed[:20]]})
+    return len(removed)
+
+
+FLEET_REQUEST_STATES = ((".json.awaiting-approval", "awaiting-approval"), (".json.failed", "failed"), (".json.bad", "rejected"), (".json.skipped", "skipped"), (".json", "queued"))
+
+
+def pending_fleet_job_requests(config: Dict[str, Any], paths: Dict[str, Path]) -> List[Dict[str, Any]]:
+    """Fleet job requests that have left the web app but have not become jobs yet: waiting for the broker, waiting for a root
+    approval, or refused. Until now the console could not see any of them, so a request nobody approved looked like nothing."""
+    out: List[Dict[str, Any]] = []
+    try:
+        files = sorted(system_queue_dir(config, paths).glob("agent-fleet-job-*"), key=lambda f: f.stat().st_mtime)
+    except OSError:
+        return out
+    for f in files[-20:]:
+        state = next((label for suffix, label in FLEET_REQUEST_STATES if f.name.endswith(suffix)), "")
+        if not state:
+            continue
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            data = {}
+        jobs = data.get("Jobs") if isinstance(data.get("Jobs"), list) else []
+        out.append({"State": state, "RequestId": str(data.get("RequestId") or ""), "Count": len(jobs), "RequestedBy": str(data.get("RequestedBy") or ""),
+                    "RequestedAt": str(data.get("RequestedAt") or ""), "RequestFile": str(f),
+                    "Uninstall": any(isinstance(j, dict) and j.get("Action") == "UninstallAgent" for j in jobs),
+                    "AgeMinutes": int(max(0, time.time() - f.stat().st_mtime) // 60)})
+    return out
 
 
 def queue_agent_fleet_job_request(config: Dict[str, Any], paths: Dict[str, Path], jobs: List[Dict[str, Any]], requested_by: str, approval_id: str = "") -> Dict[str, Any]:
@@ -15414,7 +16369,7 @@ def preview_agent_job_plan(config: Dict[str, Any], paths: Dict[str, Path], body:
                 row.update({"Outcome": "no-change", "Detail": f"Already on {current}; the newest is {latest}."}); counts["NoChange"] += 1
             elif paused:
                 row.update({"Outcome": "held", "Detail": "Held: fleet-wide updates are paused."}); counts["Held"] += 1
-            elif not rollout_allows_update(config, rollout, aid):
+            elif not rollout_allows_update(config, rollout, aid, latest):
                 row.update({"Outcome": "held", "Detail": rollout_hold_reason(rollout, aid)}); counts["Held"] += 1
             else:
                 row.update({"Outcome": "will-change", "Detail": f"Will update from {current} to {latest} at its next check-in."}); counts["WillChange"] += 1
@@ -15471,6 +16426,10 @@ def queue_agent_uninstall_job(config: Dict[str, Any], paths: Dict[str, Path], bo
 
 def handle_agent_jobs(config: Dict[str, Any], paths: Dict[str, Path], headers: Any, body: Dict[str, Any]) -> Dict[str, Any]:
     endpoint=authenticate_agent(config, paths, headers, body); settings=agent_api_settings(config, paths)
+    try:
+        apply_approved_fleet_jobs(config, paths)
+    except Exception:
+        pass
     paused = fleet_rollout_paused(config)
     if paused:
         return {"ok": True, "Jobs": [], "RolloutPaused": True, "Message": "Fleet rollout is paused by an administrator; no new jobs or agent updates will be delivered until it is resumed.", "SoftwareInventory": software_inventory_settings(config), "NeighbourDiscovery": neighbour_discovery_settings(config), "HardwareInventory": hardware_inventory_settings(config), "BitLockerEscrow": bitlocker_escrow_settings(config, paths), "ServiceChecks": service_checks_settings(config), "ComplianceProducts": compliance_products_settings(config),"Conform": conform_agent_settings(config), "TrayCompanion": tray_companion_settings(config), "UserPrompt": user_prompt_settings(config), "Branding": user_prompt_branding_settings(config, paths), "AgentUpdateTrust": agent_update_trust_settings(config),"WinGetPrereq": wingetcache_public_settings(config), "LinuxAppUpdates": linux_app_updates_settings(config), "MacOSAppUpdates": macos_app_updates_settings(config), "Now": now_iso()}
@@ -15486,7 +16445,7 @@ def handle_agent_jobs(config: Dict[str, Any], paths: Dict[str, Path], headers: A
     platform_name = str(body.get("Platform") or endpoint.get("Platform") or "").lower()
     current = str(body.get("AgentVersion") or endpoint.get("AgentVersion") or "0")
     latest = update["windows_version"] if "win" in platform_name else (update["macos_version"] if ("mac" in platform_name or "darwin" in platform_name or "osx" in platform_name) else update["linux_version"])
-    if update["enabled"] and update["allow_server_directed"] and version_newer(latest, current):
+    if update["enabled"] and update["allow_server_directed"] and version_newer(latest, current) and rollout_allows_update(config, agent_rollout_state(paths), endpoint.get("AgentId"), latest):
         jobs.insert(0, {"Id": "agent-self-update", "Type": "AgentUpdate", "Action": "UpdateAgent", "LatestVersion": latest, "CurrentVersion": current, "Reason": "A newer Standard agent is available on the server.", "GeneratedAt": now_iso()})
     return {"ok": True, "Jobs": jobs, "RolloutPaused": False, "SoftwareInventory": software_inventory_settings(config), "NeighbourDiscovery": neighbour_discovery_settings(config), "HardwareInventory": hardware_inventory_settings(config), "BitLockerEscrow": bitlocker_escrow_settings(config, paths), "ServiceChecks": service_checks_settings(config), "ComplianceProducts": compliance_products_settings(config),"Conform": conform_agent_settings(config), "TrayCompanion": tray_companion_settings(config), "UserPrompt": user_prompt_settings(config), "Branding": user_prompt_branding_settings(config, paths), "AgentUpdateTrust": agent_update_trust_settings(config),"WinGetPrereq": wingetcache_public_settings(config), "LinuxAppUpdates": linux_app_updates_settings(config), "MacOSAppUpdates": macos_app_updates_settings(config), "VulnerabilityScanning": {"Enabled": vulnerability_scanning_settings(config)["enabled"]}, "Now": now_iso()}
 
@@ -16749,8 +17708,11 @@ def build_operations_feed(config: Dict[str, Any], paths: Dict[str, Path]) -> Dic
         pass
     try:
         state = agent_rollout_state(paths)
-        if state.get("Active") and not rollout_is_complete(state, compute_rollout_progress(config, paths, state)["overall"]):
-            progress = compute_rollout_progress(config, paths, state)["overall"]
+        progress = compute_rollout_progress(config, paths, state)["overall"] if state.get("Active") else {}
+        if rollout_halt_holds(state, None):
+            ops.append({"Id": "rollout-halted-hold", "Kind": "agent-rollout", "State": "held", "Label": f"Halted rollout is holding v{state.get('HaltedVersion') or state.get('TargetVersion')}",
+                        "Detail": "The staged rollout was halted before it reached everyone, so no endpoint is offered this version. Start a new rollout to release it."})
+        if state.get("Active") and not rollout_is_complete(state, progress):
             eligible = int(progress.get("eligible") or 0)
             done = int(progress.get("eligibleOnTarget") or 0)
             stages = state.get("Stages") or []
@@ -16759,10 +17721,31 @@ def build_operations_feed(config: Dict[str, Any], paths: Dict[str, Path]) -> Dic
                         "Label": f"Agent update to v{state.get('TargetVersion')}",
                         "Detail": f"Ring {min(stage + 1, max(len(stages), 1))} of {max(len(stages), 1)}, {progress.get('activePercent')}% of the fleet eligible.",
                         "Progress": {"Done": done, "Total": eligible, "Percent": int(progress.get("healthyPercent") or 0)},
-                        "Errored": int(progress.get("errored") or 0)})
+                        "Errored": int(progress.get("errored") or 0),
+                        "Failed": int(progress.get("updateFailed") or 0), "FailedHosts": list(progress.get("failedHosts") or []),
+                        "PauseReason": str(state.get("PauseReason") or "") if bool_value(state.get("Paused"), False) else ""})
     except Exception as exc:  # a broken rollout file must not blank the whole strip
         ops.append({"Id": "agent-rollout", "Kind": "agent-rollout", "State": "unknown", "Label": "Agent update rollout",
                     "Detail": f"The rollout state could not be read: {exc}"})
+    try:
+        apply_approved_fleet_jobs(config, paths)
+        reconcile_fleet_jobs(config, paths)
+        if _FLEET_HANDOFF_ERROR:
+            ops.append({"Id": "fleet-handoff-error", "Kind": "fleet-job-request", "State": "held", "Label": "Approved fleet jobs are not being applied", "Detail": _FLEET_HANDOFF_ERROR})
+        for req in pending_fleet_job_requests(config, paths):
+            what = f"{req['Count']} agent {'uninstall' if req['Uninstall'] else 'update'} job{'s' if req['Count'] != 1 else ''}"
+            who = f" requested by {req['RequestedBy']}" if req["RequestedBy"] else ""
+            if req["State"] == "awaiting-approval":
+                ops.append({"Id": "fleet-request:" + req["RequestId"], "Kind": "fleet-job-request", "State": "held", "Label": f"{what} waiting for a root approval",
+                            "Detail": f"Queued{who} {req['AgeMinutes']} minute(s) ago. A root operator on the server approves it with Create-RootApproval.py --request-file {req['RequestFile']}. It expires after 1 hour and must then be queued again.", "Count": req["Count"]})
+            elif req["State"] == "queued":
+                ops.append({"Id": "fleet-request:" + req["RequestId"], "Kind": "fleet-job-request", "State": "waiting", "Label": f"{what} waiting for the server's broker",
+                            "Detail": f"Queued{who} {req['AgeMinutes']} minute(s) ago. If this does not move, check that the endpointops-dependency-update service is running.", "Count": req["Count"]})
+            else:
+                ops.append({"Id": "fleet-request:" + req["RequestId"], "Kind": "fleet-job-request", "State": "held", "Label": f"{what} were not applied ({req['State']})",
+                            "Detail": f"Queued{who}. The server's broker {req['State'] == 'failed' and 'failed to hand them over' or 'did not accept the request'}; see /var/log/endpointops-app/system-maintenance.log. Queue the request again once the cause is fixed.", "Count": req["Count"]})
+    except Exception:
+        pass
     try:
         settings = agent_api_settings(config, paths)
         jobs_data = read_json(settings["jobs_file"], {"Jobs": []})
@@ -17351,6 +18334,7 @@ def handle_agent_telemetry(config: Dict[str, Any], paths: Dict[str, Path], heade
     endpoint = authenticate_agent(config, paths, headers, body)
     copy_agent_inventory_metadata(body, endpoint, config)
     record_known_packages_from_inventory(paths, body, endpoint.get("Platform") or "")
+    maybe_queue_vuln_assessment(config, paths, endpoint, body)
     endpoint["LastTelemetryAt"] = now_iso()
     upsert_endpoint(settings, endpoint)
     return {"ok": True, "Now": now_iso(), "TelemetryIntervalMinutes": settings["telemetry_minutes"]}
@@ -17376,6 +18360,7 @@ def handle_agent_report(config: Dict[str, Any], paths: Dict[str, Path], headers:
     copy_agent_compliance_metadata(report, endpoint)
     copy_agent_inventory_metadata(report, endpoint, config)
     record_known_packages_from_inventory(paths, report, endpoint.get("Platform") or "")
+    maybe_queue_vuln_assessment(config, paths, endpoint, report)
     was_direct_fallback = bool_value(endpoint.get("DirectFallbackUsed"), False)
     copy_agent_update_proxy_metadata(report, endpoint)
     if bool_value(endpoint.get("DirectFallbackUsed"), False) and not was_direct_fallback:
@@ -17394,7 +18379,21 @@ def handle_agent_report(config: Dict[str, Any], paths: Dict[str, Path], headers:
                 )
             except Exception:
                 pass
+    update_failure_recorded = False
+    try:
+        update_failure_recorded = record_agent_update_outcome(config, paths, endpoint, report)
+    except Exception as exc:  # recording the outcome must never lose the report itself
+        log(paths, f"Could not record the agent update outcome for {endpoint.get('AgentId')} (non-fatal): {exc}", "WARN")
     endpoint["LastReportAt"]=now_iso(); endpoint["Status"]="Reported"; upsert_endpoint(settings, endpoint)
+    if update_failure_recorded:
+        try:
+            maybe_auto_pause_rollout(config, paths)
+        except Exception as exc:
+            log(paths, f"Could not evaluate the rollout failure gate (non-fatal): {exc}", "WARN")
+    try:
+        reconcile_fleet_jobs(config, paths)
+    except Exception as exc:
+        log(paths, f"Could not reconcile the fleet job list (non-fatal): {exc}", "WARN")
     if bool_value(report.get("ServerUrlChanged"), False):
         # Makes an endpoint's AgentApi.ServerUrl auto-sync migration a normal audit-log entry, filterable and visible
         # fleet-wide from the Core, rather than only appearing in the endpoint's own local log file.
@@ -17994,6 +18993,9 @@ def make_handler(mode: str, config_path: Path):
                     return self._send(200, core_bytes, "text/html; charset=utf-8", csp=core_csp)
                 if path == "/api/health":
                     return self._json({"Version": VERSION, "Mode": mode, "DeploymentMode": deployment_mode(cfg), "Now": now_iso(), "AuthEnabled": auth_enabled(cfg)})
+                if path == "/api/admin/patch-policy":
+                    self._require_any_role(user, ["patchadmin"])
+                    return self._json(patch_policy_slice(cfg))
                 if path == "/api/config":
                     self._require_admin(user)
                     resolved = enforce_deployment_exclusivity(cfg)
@@ -18076,13 +19078,13 @@ def make_handler(mode: str, config_path: Path):
                         "Scopes": {k: {"Label": v["Label"], "Description": v["Description"], "Paths": list(v["Paths"])} for k, v in endpointops_access.TOKEN_SCOPES.items()},
                         "DefaultDays": endpointops_access.TOKEN_DEFAULT_DAYS, "MaxDays": endpointops_access.TOKEN_MAX_DAYS, "RatePerMinute": endpointops_access.TOKEN_RATE_PER_MINUTE})
                 if path == "/api/admin/standard/status":
-                    self._require_any_role(user, ["operator", "deployer", "viewer"])
+                    self._require_any_role(user, ["operator", "deployer", "viewer", "standardadmin"])
                     return self._json(build_standard_status(cfg, paths))
                 if path == "/api/admin/standard/tags":
-                    self._require_any_role(user, ["operator", "deployer", "viewer"])
+                    self._require_any_role(user, ["operator", "deployer", "viewer", "standardadmin"])
                     return self._json({"ok": True, "Tags": list_all_standard_tags(cfg, paths)})
                 if path == "/api/admin/standard/groups":
-                    self._require_any_role(user, ["operator", "deployer", "viewer"])
+                    self._require_any_role(user, ["operator", "deployer", "viewer", "standardadmin"])
                     return self._json({"ok": True, "Groups": list_all_standard_groups(cfg, paths)})
                 if path == "/api/admin/fs/list":
                     # Backs the Configurator's path-browser field: lists one directory on THIS server's filesystem, admin-only. An
@@ -18923,6 +19925,23 @@ def make_handler(mode: str, config_path: Path):
                     stepup_payload = verify_stepup_token(cfg, paths, stepup_token, username, action) or {}
                     audit_event(cfg, paths, "Step-up re-authentication succeeded", actor=username, source_ip=source_ip, result="Success", category="Security", details={"Action": action})
                     return self._json({"ok": True, "action": action, "stepUpToken": stepup_token, "ttlSeconds": STEPUP_DEFAULT_TTL_SECONDS, "expiresAtEpoch": int(stepup_payload.get("exp") or 0)})
+                if path == "/api/admin/patch-policy":
+                    self._require_any_role(user, ["patchadmin"])
+                    body = self._read_json_body(max_bytes=256 * 1024)
+                    if not isinstance(body, dict):
+                        raise ValueError("Patch policy payload must be a JSON object.")
+                    merged = apply_patch_policy(cfg, body)
+                    assert_config_shape_ok(merged)
+                    validate_config_path_fields(merged)
+                    validate_agent_interval_fields(merged)
+                    merged["SchemaVersion"] = merged.get("SchemaVersion") or VERSION
+                    leaf_diff = config_leaf_changes(cfg, merged)
+                    write_json_atomic(config_path, merged)
+                    if leaf_diff:
+                        log(paths, f"Patch policy saved through web app by {user.get('username')}.")
+                        audit_event(merged, paths, "Patch policy saved", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Success", category="Config", details={"ChangedSections": changed_config_sections(cfg, merged)})
+                    record_config_history(paths, str(user.get("username") or ""), leaf_diff)
+                    return self._json({"ok": True, "configPath": str(config_path), "config": patch_policy_slice(merged), "savedAt": now_iso(), "deploymentMode": deployment_mode(merged)})
                 if path == "/api/config":
                     # SuperAdmin/admin only: this saves the *entire* config, including Authentication.Enabled. PatchAdmin's role is
                     # patch policy, not the ability to turn off login for everyone.
@@ -18940,6 +19959,7 @@ def make_handler(mode: str, config_path: Path):
                     # persists what it is handed, so depth/breadth/length are
                     # checked here rather than discovered during the write.
                     assert_config_shape_ok(body)
+                    reject_unknown_config_sections(body, cfg)
                     # Dynamic tag names reach the dashboard through this route
                     # and nowhere else, so this is the only place they can be
                     # checked. Compared against the saved config so an existing
@@ -19367,6 +20387,23 @@ def make_handler(mode: str, config_path: Path):
                         raise ValueError("Payload must be a JSON object.")
                     result = approve_discovered_app_candidate(config_path, paths, int(body.get("id") or 0), str(user.get('username') or ''))
                     audit_event(cfg, paths, "Discovered app candidate approved", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Success", category="Config", details={"App": result.get("app")})
+                    # The coverage counts only change when the knowledge-base sync re-matches the inventory, which otherwise waits
+                    # for its 6-hourly timer. Ask for it now; the approval itself has already succeeded if this cannot be queued.
+                    try:
+                        refresh = queue_vulnerability_run(cfg, paths, "kb-sync", str(user.get('username') or ''), force=True)
+                        result["Rematch"] = {"Queued": bool(refresh.get("Queued")), "Message": "Coverage is being recalculated now and the counts update within a minute or two.", "Run": refresh.get("Run")}
+                    except Exception as exc:
+                        result["Rematch"] = {"Queued": False, "Message": f"The approval is saved, but the coverage recalculation could not be started now ({exc}). It runs at the next scheduled sync, within 6 hours, or use Run scan now.", "Run": None}
+                    return self._json(result)
+                if path == "/api/admin/vulnerability-scanning/run-now":
+                    self._require_admin(user)
+                    body = self._read_json_body()
+                    if not isinstance(body, dict):
+                        raise ValueError("Payload must be a JSON object.")
+                    if require_step_up_for_destructive(cfg):
+                        self._require_step_up(cfg, paths, user, VULN_RUN_NOW_STEP_UP_ACTION)
+                    result = queue_vulnerability_run(cfg, paths, str(body.get("Target") or "scan"), str(user.get('username') or ''))
+                    audit_event(cfg, paths, "Vulnerability run requested", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Success" if result.get("Queued") else "Rejected", category="System", details={"Target": str(body.get("Target") or "scan"), "State": result.get("State")})
                     return self._json(result)
                 if path == "/api/admin/vulnerability-scanning/third-party-discovery/reject":
                     self._require_admin(user)
@@ -19810,6 +20847,19 @@ def make_handler(mode: str, config_path: Path):
                         log(paths, f"Conform signing key trust requested by {user.get('username')}: {report.get('RequestFile')}")
                     audit_event(cfg, paths, "Conform signing key trust requested", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Queued" if report.get("Queued") else "NoChange", category="Security", reference=str(report.get('RequestFile') or ''), details={"KeyId": str(body.get("KeyId") or ""), "Fingerprint": report.get("Fingerprint"), "ReplacesFingerprints": report.get("ReplacesFingerprints") or [], "FingerprintConfirmedByAdmin": True})
                     return self._json(report, 202 if report.get("Queued") else 200)
+                if path in ("/api/admin/conform/trust-pin/approval-request", "/api/admin/conform/trust-pin/approval", "/api/admin/conform/trust-pin/status"):
+                    self._require_admin(user)
+                    body = self._read_json_body(max_bytes=64 * 1024)
+                    if not isinstance(body, dict):
+                        raise ValueError("Request payload must be a JSON object.")
+                    if path.endswith("/approval-request"):
+                        return self._json({"ok": True, "Document": conform_trust_pin_approval_request(cfg, paths, body)})
+                    if path.endswith("/status"):
+                        return self._json(conform_trust_pin_status(cfg, paths, body))
+                    report = conform_trust_pin_upload_approval(cfg, paths, body)
+                    log(paths, f"Conform signing key approval from the Conform Signer uploaded by {user.get('username')}: {report.get('ApprovalId')}")
+                    audit_event(cfg, paths, "Conform signing key approval uploaded", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Queued", category="Security", reference=str(report.get('ApprovalId') or ''), details={"ApprovalId": report.get("ApprovalId"), "SigningFingerprint": str((body.get("Approval") or {}).get("SigningFingerprint") or ""), "NewFingerprint": str((body.get("Approval") or {}).get("NewFingerprint") or "")})
+                    return self._json(report, 202)
                 if path == "/api/admin/agent-update-trust/request-change":
                     # SuperAdmin/admin only, and always root-approval-gated (see
                     # queue_agent_update_trust_change()'s docstring) -- this is
@@ -19939,7 +20989,7 @@ def make_handler(mode: str, config_path: Path):
                     if action == "start":
                         result = start_agent_rollout(cfg, paths, body, actor)
                     elif action in ("advance", "pause", "resume", "halt"):
-                        result = _mutate_rollout(cfg, paths, actor, action, reason)
+                        result = _mutate_rollout(cfg, paths, actor, action, reason, bool_value(body.get("AcknowledgeFailures") if "AcknowledgeFailures" in body else body.get("acknowledgeFailures"), False))
                     else:
                         raise ValueError("action must be one of: start, advance, pause, resume, halt.")
                     return self._json(result, 200)
@@ -20505,6 +21555,14 @@ def make_handler(mode: str, config_path: Path):
                     audit_event(cfg, paths, f"Troubleshooter fix queued: {action_id}", actor=actor, source_ip=client_ip_from_headers(self, cfg), result="Success", category="System", details={"ActionId": action_id, "RequestId": result.get("RequestId")})
                     return self._json({"ok": True, "Queued": True, "RequestId": result.get("RequestId"), "Message": result.get("Message")})
                 return self._send(404, b"Not found", "text/plain; charset=utf-8")
+            except CacheNodeSetupError as exc:
+                # Not an authorization refusal of this admin: a node that still needs a setup step. 409 plus a stable Code lets the
+                # console say what is missing and offer the fix instead of a bare 403.
+                try:
+                    log(self._paths(), f"POST {path} cache node setup needed ({exc.code}): {exc}", "ERROR")
+                except Exception:
+                    pass
+                return self._json({"ok": False, "error": str(exc), "Code": exc.code}, 409)
             except PermissionError as exc:
                 # Authorization/credential denials (revoked or invalid agent credentials, retired endpoints, role/CSRF/policy
                 # refusals) are 403 Forbidden, not 400 Bad Request: the request was well-formed, it was refused. This lets clients
@@ -20761,11 +21819,15 @@ def main() -> int:
     if args.run_scheduled_backup:
         return run_scheduled_backup(cfg, paths, config_path)
     if args.run_vulnerability_scan:
-        return run_vulnerability_scan(cfg, paths)
+        with vuln_assessment_lock(paths, blocking=True):
+            _scan_off = not any((vulnerability_scanning_settings(cfg)["enabled"], vulnerability_scanning_settings(cfg)["windows_enabled"], third_party_windows_apps_settings(cfg)["enabled"]))
+            return tracked_vuln_run(paths, "scan", lambda: run_vulnerability_scan(cfg, paths), "nothing to scan: vulnerability scanning is switched off" if _scan_off else "")
     if args.run_acme_renew:
         return run_acme_renew(cfg, paths, force=bool(args.force_acme_renew))
     if args.run_vuln_kb_sync:
-        return run_vuln_kb_sync(cfg, paths, force_full=bool(args.vuln_kb_full))
+        with vuln_assessment_lock(paths, blocking=True):
+            _kb_off = not third_party_windows_apps_settings(cfg)["enabled"] or vuln_engine_settings(cfg)["mode"] == "legacy"
+            return tracked_vuln_run(paths, "kb-sync", lambda: run_vuln_kb_sync(cfg, paths, force_full=bool(args.vuln_kb_full)), "skipped: third-party app scanning is off or the engine is 'legacy'" if _kb_off else "")
     if args.run_third_party_app_discovery:
         result = discover_third_party_app_candidates(cfg, paths, config_path)
         log(paths, f"Third-party app discovery: scanned {result['scanned']}, recorded {result['recorded']}, auto-approved {result['auto_approved']}.")
@@ -20788,6 +21850,7 @@ def main() -> int:
         return run_local_account_recovery(cfg, paths, args.reset_local_password, args.reset_local_mfa)
     if args.encrypt_secret_file:
         return run_encrypt_secret_file(cfg, paths, Path(args.encrypt_secret_file).expanduser())
+    nudge_broker_for_stale_allowlist(cfg, paths)
     ssl_ctx = None
     tls = resolve_server_tls(cfg, paths, [str(web.get("PublicHost") or "").strip(), bind])
     if tls["mode"] != "off":

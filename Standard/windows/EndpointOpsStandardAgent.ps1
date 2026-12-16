@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '26.12.13'
+$AgentVersion = '26.12.14'
 $UpdateSignatureAlgorithm = 'rsa-pkcs1v15-sha256'
 $UpdateSignatureCanonicalization = 'json-sort-keys-no-whitespace-v1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -2938,7 +2938,7 @@ function Assert-TrustedAuthenticodeSigner {
 
 function Invoke-AgentSelfUpdate {
     param([object]$Config,[switch]$Force)
-    $result = @{ Attempted=$false; Updated=$false; Message='No update attempted.'; LatestVersion=''; Sha256=''; SignatureVerified=$false }
+    $result = @{ Attempted=$false; Updated=$false; Failed=$false; Message='No update attempted.'; LatestVersion=''; Sha256=''; SignatureVerified=$false }
     try {
         $body = @{ AgentVersion=$AgentVersion; Platform='Windows'; Force=[bool]$Force }
         $resp = Invoke-AgentApi -Path '/api/agent/update' -Body $body -Config $Config -UseAgentAuth
@@ -3014,6 +3014,8 @@ function Invoke-AgentSelfUpdate {
         $result.Message = "Updated agent script to $($resp.LatestVersion). $trustMessage The new version will run on the next scheduled check-in."
     } catch {
         $result.Message = $_.Exception.Message
+        # Reported to the server so a refused update shows up on the endpoint and in the rollout's ring health.
+        $result.Failed = $true
     }
     return $result
 }
@@ -3049,6 +3051,9 @@ function Get-AgentInstallRootAclProblems {
             $sid = ''
             try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = [string]$rule.IdentityReference }
             if ($trusted -contains $sid) { continue }
+            # CREATOR OWNER / CREATOR GROUP are placeholders that only take effect on objects created later, and an
+            # inherit-only one does not apply to this folder at all. They are not a principal who can write it now.
+            if (($sid -eq 'S-1-3-0' -or $sid -eq 'S-1-3-1') -and (($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0)) { continue }
             if (($rule.FileSystemRights -band $writeRights) -ne 0) { [void]$problems.Add("$($rule.IdentityReference) has $($rule.FileSystemRights)") }
         }
     } catch {
@@ -3113,21 +3118,51 @@ function Assert-AgentInstallRootSecure {
     <#
     Run once per check-in, before the agent trusts anything it reads from its
     install root. A weak root is repaired -- the agent runs as SYSTEM and can --
-    and logged as a CRITICAL finding either way, because whoever had write
-    access could already have replaced what is in it. Returns $true only when
+    and logged as one INFO when the repair held; CRITICAL is logged only when
+    the exposure remains after the repair. Returns $true only when
     the root is sound afterwards; the caller withholds the steps that act on
     files from the root (Conform, pinned installs) when it is not.
     #>
-    $root = Get-AgentInstallRoot
-    $problems = @(Get-AgentInstallRootAclProblems -Path $root)
+    param([string]$Root)
+    if ([string]::IsNullOrWhiteSpace($Root)) { $Root = Get-AgentInstallRoot }
+    $problems = @(Get-AgentInstallRootAclProblems -Path $Root)
     if ($problems.Count -eq 0) { return $true }
-    Write-AgentLocalLog -Level 'ERROR' -Message ("CRITICAL: the install root {0} is writable by someone other than SYSTEM and Administrators ({1}). Anything in it -- the config, the Conform policy trust file, the broker -- could have been replaced. Repairing its ownership and ACL now." -f $root, ($problems -join '; '))
-    $remaining = @(Protect-AgentInstallRoot -Path $root)
+
+    # A development or test checkout run in place (user profile / OneDrive) cannot be locked down durably:
+    # it inherits from the profile, OneDrive resets permissions, and a repair would re-own a user's tree.
+    # Do not repair; explain once a day and withhold the steps that trust the folder.
+    if (Test-AgentInstallRootIsUserProfilePath -Path $Root) {
+        $noticePath = Join-Path $Root '.install-root-notice'
+        $recent = $false
+        try { $recent = (Test-Path -LiteralPath $noticePath) -and (((Get-Date) - (Get-Item -LiteralPath $noticePath).LastWriteTime).TotalHours -lt 24) } catch { }
+        if (-not $recent) {
+            Write-AgentLocalLog -Level 'WARN' -Message ("The agent is running from {0}, a user-profile or OneDrive folder, and that folder can be changed by someone other than SYSTEM and Administrators ({1}). Cause: a development or test install run in place; a user folder inherits its permissions from the profile and OneDrive can reset them, so they cannot be locked down here. Conform and pinned installs are withheld because they act on files from this folder. Next step: install the agent to C:\ProgramData\EndpointOpsStandard with Install-EndpointOpsStandardAgent.ps1, which sets that folder up so only SYSTEM and Administrators can change it." -f $Root, ($problems -join '; '))
+            try { Set-Content -LiteralPath $noticePath -Value (Get-Date -Format 'o') -ErrorAction Stop } catch { }
+        }
+        return $false
+    }
+
+    $remaining = @(Protect-AgentInstallRoot -Path $Root)
     if ($remaining.Count -eq 0) {
-        Write-AgentLocalLog -Level 'WARN' -Message ("Install root {0} repaired: owned by Administrators, writable only by SYSTEM and Administrators. Review its contents if this endpoint may have been tampered with." -f $root)
+        Write-AgentLocalLog -Level 'INFO' -Message ("Install root {0} was changeable by someone other than SYSTEM and Administrators ({1}); it has been repaired and is now owned by Administrators and writable only by SYSTEM and Administrators. If this endpoint may have been tampered with, review the files in that folder." -f $Root, ($problems -join '; '))
         return $true
     }
-    Write-AgentLocalLog -Level 'ERROR' -Message ("Install root {0} could NOT be secured ({1}). Conform and pinned installs are withheld this run, because both act on files from that folder." -f $root, ($remaining -join '; '))
+    Write-AgentLocalLog -Level 'ERROR' -Message ("CRITICAL: the install root {0} is writable by someone other than SYSTEM and Administrators ({1}) and could NOT be repaired ({2}). Anything in it -- the config, the Conform policy trust file, the broker -- could have been replaced. Conform and pinned installs are withheld this run. Next step: run the agent or installer as SYSTEM or an elevated administrator to fix the folder's owner and permissions, or remove the folder and re-run Install-EndpointOpsStandardAgent.ps1." -f $Root, ($problems -join '; '), ($remaining -join '; '))
+    return $false
+}
+
+function Test-AgentInstallRootIsUserProfilePath {
+    <#
+    True when the install root sits under a user profile or a OneDrive folder
+    (a development or test checkout run in place) rather than the machine-wide
+    ProgramData location the installer creates.
+    #>
+    param([Parameter(Mandatory)] [string]$Path)
+    if ($Path -match '(?i)^[A-Za-z]:\\Users\\[^\\]+(\\|$)') { return $true }
+    if ($Path -match '(?i)\\OneDrive[^\\]*(\\|$)') { return $true }
+    foreach ($base in @($env:USERPROFILE, $env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer)) {
+        if (-not [string]::IsNullOrWhiteSpace($base) -and $Path.StartsWith($base.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
     return $false
 }
 
@@ -6303,7 +6338,9 @@ foreach ($job in @($jobs.Jobs)) {
 if ($autoUpdate -and -not $pendingAgentUninstall) { $agentUpdateResult = Invoke-AgentSelfUpdate -Config $config }
 foreach ($job in @($jobs.Jobs)) {
     $action = [string]$job.Action; if (-not $action) { $action = [string]$job.Type }
-    if ((-not $pendingAgentUninstall) -and $action -match 'AgentUpdate|UpdateAgent|SelfUpdate') { $agentUpdateResult = Invoke-AgentSelfUpdate -Config $config -Force }
+    # Skipped when the automatic update above already asked the server this run: asking again repeats the same download, and after a
+    # successful update it would install the same build a second time and overwrite the .bak of the previous version with the new one.
+    if ((-not $pendingAgentUninstall) -and (-not $agentUpdateResult.Attempted) -and $action -match 'AgentUpdate|UpdateAgent|SelfUpdate') { $agentUpdateResult = Invoke-AgentSelfUpdate -Config $config -Force }
 }
 Write-AgentLocalLog ("Agent self-update result: Attempted={0}; Updated={1}; LatestVersion={2}; SignatureVerified={3}; Message={4}" -f $agentUpdateResult.Attempted,$agentUpdateResult.Updated,$agentUpdateResult.LatestVersion,$agentUpdateResult.SignatureVerified,$agentUpdateResult.Message)
 
@@ -6350,8 +6387,8 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBhPonDjV9JBCV3
-# 7RFPrPM3wPLW6PjqEqdH5AGRzwxMa6CCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBxFseZkX8+dkAg
+# I4gBqZKab2x/y60idC0TPI/MP9I1QKCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -6371,12 +6408,12 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIMho
-# hXchYT9oVrqaGPVsHjQ3eVcmL+SwJAPrrh/iLCduMA0GCSqGSIb3DQEBAQUABIIB
-# ANB4dqXgqTNgT6MAFRHRQtr4m9Iec5ajahrqzS8mcNmGC3Ri/hO9k7cksoI8VLjg
-# Oc6y72qLx8WrLeyTgIbODMRSZeMp55LMVWFM/0dDLnW5YfCOdYDVarH6iS2v0F0X
-# 4LCq9JdSQdCsI4TjXe5M6uB48RgM/rFRCxgxvZ/NrNNNsi6c2o2zaqWwcEAwFSwL
-# 8AodCPuh+6jY5uORrBeDBTwby0A1udi37UDioSFG3ChLKycr+DmS24JFSotCr4Ou
-# t8LjtksKwmLZfVkpjaCk0vlhsgYVfCTBtBI4celVv+FMKMnzvYrn0hbU5gdaq1wM
-# 3QdkgrBQmYb3LWte3YoGOXo=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIDRZ
+# MAuF+Tac+F1/Z/Z+IyUv9/YWG0VwT55Ww0PN1UchMA0GCSqGSIb3DQEBAQUABIIB
+# AMuE6qp6iuFVIV9E2VGBoaU12jmppvJyGR3HtOMuOc+Mej4QSJjo9a1NrdFpqvn0
+# 9kblrpHGvLPx/P77i8cmOT0pW9b2SmTUgh04BmzhO5xHdlPNDF10dPB71nEOzI/i
+# BCyHFm+8PRD0cZKQXKyQsEUoHKs6tjBoyvYvrxMsLBgDt0XSuw0oCIzkFPV/izFJ
+# 2u6K2pUIkMVynHM5xCLUgb8+lVUf7nj/p0CsgQIZ/J6+rRJAfRzMn6eQhDNMqriT
+# SXWwROLJTkY7xfE2y9MrmLeNCoY9sHIjCEuur26MQkaGz7cZ++vZZSA+xKVZgLwj
+# o/Ur/38TQ4lL19l56vrhoCg=
 # SIG # End signature block

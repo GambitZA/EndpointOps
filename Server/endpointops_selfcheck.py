@@ -192,7 +192,7 @@ def check_trust(f: Dict[str, Any], now: _dt.datetime) -> List[Dict[str, Any]]:
                 out.append(_row(rid, title, "warn", f"{len(expired)} expired and {len(soon)} expiring within {TRUST_WARN_DAYS} days (earliest {_fmt(n)}).",
                                 "Add the replacement certificate before the old one lapses."))
             else:
-                out.append(_row(rid, title, "pass", f"{len(certs)} pinned certificate(s), all in date."))
+                out.append(_row(rid, title, "pass", f"{len(certs)} pinned certificate(s) or signing key(s), all in date."))
     if not out:
         out.append(_unknown("trust", "Trust pins", "The trust files", f.get("trust_error") or "none were checked"))
     return out

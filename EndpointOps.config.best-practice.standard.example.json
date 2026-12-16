@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": "26.12.13",
+  "SchemaVersion": "26.12.14",
   "ToolNames": {
     "Configurator": "EndpointOpsCore",
     "Updater": "EndpointOps"
@@ -202,7 +202,7 @@
     "RequiredApps": []
   },
   "Linux": {
-    "Version": "26.12.13",
+    "Version": "26.12.14",
     "Enabled": true,
     "StateDir": "/var/lib/endpointops",
     "LogDir": "/var/lib/endpointops/logs",
@@ -555,7 +555,7 @@
   },
   "ToolkitUpdate": {
     "Enabled": true,
-    "InstalledVersion": "26.12.13",
+    "InstalledVersion": "26.12.14",
     "UpdateCommand": "/usr/local/sbin/endpointops-toolkit-update",
     "BackupDir": "/var/backups/endpointops-app",
     "Mode": "SystemMenuQueued",
@@ -638,20 +638,20 @@
     "RequireStagedRollout": false,
     "AllowAgentSelfUpdate": true,
     "AllowServerDirectedUpdate": true,
-    "LatestWindowsAgentVersion": "26.12.13",
-    "LatestLinuxAgentVersion": "26.12.13",
+    "LatestWindowsAgentVersion": "26.12.14",
+    "LatestLinuxAgentVersion": "26.12.14",
     "WindowsAgentPath": "/opt/endpointops-app/Standard/windows/EndpointOpsStandardAgent.ps1",
     "WindowsBrokerPath": "/opt/endpointops-app/Standard/windows/dist/endpointops-broker.exe",
     "LinuxAgentPath": "/opt/endpointops-app/Standard/linux/endpointops-standard-agent.py",
     "Notes": "Agents check for updates during normal check-in and pull the latest advertised agent package from the server. Production self-update requires a signed manifest and endpoint-pinned public signing certificate. Configurator/server versions are independent from Standard agent versions. Windows agents also run under an AllSigned scheduled-task execution policy enforcing Authenticode signing; Linux/macOS agents are installed with an immutable filesystem flag (chattr +i / chflags uchg). RequireInstalledArtifactSignature (default false) gates whether the agent's own startup self-check of its installed file fails closed on a mismatch.",
     "AutoEnableInStandard": true,
-    "AgentPackageVersion": "26.12.13",
-    "BundledWindowsAgentVersion": "26.12.13",
-    "BundledLinuxAgentVersion": "26.12.13",
+    "AgentPackageVersion": "26.12.14",
+    "BundledWindowsAgentVersion": "26.12.14",
+    "BundledLinuxAgentVersion": "26.12.14",
     "AllowRemoteUninstall": true,
-    "LatestMacOSAgentVersion": "26.12.13",
+    "LatestMacOSAgentVersion": "26.12.14",
     "MacOSAgentPath": "/opt/endpointops-app/Standard/macos/endpointops-standard-agent.py",
-    "BundledMacOSAgentVersion": "26.12.13",
+    "BundledMacOSAgentVersion": "26.12.14",
     "RequireSignedAgentUpdates": true,
     "TrustedUpdateSigningKeyIds": [],
     "TrustedUpdateSigningCertificates": [],
@@ -668,7 +668,7 @@
     "WindowsCodeSigningCertificatePath": "/opt/endpointops-app/Standard/windows/EndpointOpsCodeSigning.cer"
   },
   "Server": {
-    "Version": "26.12.13"
+    "Version": "26.12.14"
   },
   "AgentTags": {
     "Enabled": true,

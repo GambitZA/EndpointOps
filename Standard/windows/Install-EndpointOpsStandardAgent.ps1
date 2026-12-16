@@ -115,6 +115,9 @@ function Get-AgentInstallRootAclProblems {
             $sid = ''
             try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = [string]$rule.IdentityReference }
             if ($trusted -contains $sid) { continue }
+            # CREATOR OWNER / CREATOR GROUP are placeholders that only take effect on objects created later, and an
+            # inherit-only one does not apply to this folder at all. They are not a principal who can write it now.
+            if (($sid -eq 'S-1-3-0' -or $sid -eq 'S-1-3-1') -and (($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0)) { continue }
             if (($rule.FileSystemRights -band $writeRights) -ne 0) { [void]$problems.Add("$($rule.IdentityReference) has $($rule.FileSystemRights)") }
         }
     } catch {
@@ -393,7 +396,7 @@ $config = [ordered]@{
     TelemetryIntervalMinutes = $telemetryMinutes
     AutoUpdate = $autoUpdate
     SoftwareInventory = @{ Enabled=$false; MaxItems=2000; IncludePublisher=$true }
-    AgentPackageVersion = '26.12.13'
+    AgentPackageVersion = '26.12.14'
     ServiceChecks = @{ Enabled = $false; FailWhenMissing = $true; FailWhenNotRunning = $true; Checks = @() }
     RequireSignedAgentUpdates = [bool](Get-AgentInstallConfigValue -Name 'RequireSignedAgentUpdates' -Default $true)
     RequireInstalledArtifactSignature = [bool](Get-AgentInstallConfigValue -Name 'RequireInstalledArtifactSignature' -Default $false)
@@ -498,8 +501,8 @@ else { Write-Host "Installed EndpointOps Standard Agent to $InstallRoot" }
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAa7eHwBA3xWG0B
-# ZW2fUPWAzDAEiWJGtgBM7Pz7CwdoGqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCj+gAKY8o+vrGi
+# qaKdJuTI/NOBegcvwmIzOSbk+hXZIKCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -519,12 +522,12 @@ else { Write-Host "Installed EndpointOps Standard Agent to $InstallRoot" }
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIG9u
-# x1fKPDV72Dpmwrab38Y2b2U+rzA6ljyPn23JSKlRMA0GCSqGSIb3DQEBAQUABIIB
-# AEdEsJWEiHqbmvAkZVPX2pSG8mxZFsSOSYdOcPlnCGvMSbZec74MFi5SqZdJgZZi
-# NpgOhvGpQSTp6nbThknB+ZX5stEq2+gj9HJkKjpT+VtAAEJr1bVKzdn03MvB6iKM
-# bFRwtO2C39v5X7AzD0qJxsiKq3WsQ/Qiz1hMDPinMulSsqyXFIcbPNYcB13bJeS/
-# etA7wknvfh4Ghxy0YUgfzzIsSFeGsCWHPdh6ep7nZ/wHZBifR8bgLcL2TTeHxzyX
-# V8cYFDWr1zJJJH7t6CHR3kwsar9Auk7WrjrEDFzAVqaEBtISVvgUkAOXzgaYpm1W
-# yXKwFgMatT9xhPmH740fhSg=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIFWl
+# 2RJTknn+2dIZNaB2aD2NdYTcsOUgWIYTqWdFcefRMA0GCSqGSIb3DQEBAQUABIIB
+# ABg80oZsyLPYVUfX8Qqa92jwxNaAHblFRSWnKkb7CCwzsD7/wSHqxMskYh5NSkVq
+# h2vX1eYqGUSZkhZOf9T0tQNvRSBhVQ6HD7r3JSwatOZIAW876auKVCssaQUupNbt
+# akGyv5HIWqgwyRxhR9QChKG3+L14cua0QrS+99imGP0EYcXVpdm6liV5ozP9NjL0
+# O8ZzYoxvMkmKg2x2KJ2lUb2qeovkDRf5U0u8ICcokX2FIbiIE5N7FbVVkEws3I8y
+# CSUx+RLFYOM/mkzQL7DzgusncdXgvbDbiVei3MHsJiaef3hAnbLw5JOeu+JNNQ4/
+# R1sYVBVyw+4y0KAedjdSnQk=
 # SIG # End signature block

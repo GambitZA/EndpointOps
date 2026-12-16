@@ -32,11 +32,11 @@ import sys
 import tarfile
 import time
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VERSION = "26.12.13"
+VERSION = "26.12.14"
 DEPENDENCY_PACKAGES = ["python3", "python3-pip", "unzip", "rsync", "curl", "ca-certificates", "python3-cryptography", "git", "gnupg"]
 # sqlcipher3-binary ships as a self-contained PyPI wheel because no native package provides a consistent SQLCipher binding; it is reconciled here so it survives dependency-update runs.
 # `cvss` (vulnerability severity parsing) is a soft dependency: labels degrade to "Unknown" if it is missing.
@@ -64,6 +64,7 @@ DEFAULT_AGENT_UPDATE_TRUST_FILE = Path("/etc/endpointops-privileged/agent-update
 # so an approved request is dropped here, owned by the web app account, for the web app to apply.
 DEFAULT_AGENT_FLEET_JOB_APPROVED_DIR = Path("/var/lib/endpointops-app/agent-fleet-job-approved")
 DEFAULT_CONFORM_POLICY_TRUST_FILE = Path("/etc/endpointops-privileged/conform-policy-trust.json")
+DEFAULT_CONFORM_SIGNER_FINGERPRINT_FILE = Path("/etc/endpointops-privileged/conform-signer-fingerprint")
 DEFAULT_APP_ROOT = Path("/opt/endpointops-app")
 # The hash-locked install set shipped with the toolkit, read from the app root because this script is installed to /usr/local/sbin while the toolkit lives under the app root.
 LOCKED_REQUIREMENTS_FILE = DEFAULT_APP_ROOT / "Server" / "requirements-locked.txt"
@@ -136,6 +137,8 @@ DEFAULT_OPERATION_ALLOWLIST: Dict[str, Any] = {
         "conform-policy-trust-pin": {"Enabled": True},
         # Fleet-wide (target=all/group/tag) AgentUpdate jobs and AgentLifecycle UninstallAgent jobs (see run_agent_fleet_job()). Small explicit AgentIds lists bypass this gate.
         "agent-fleet-job": {"Enabled": True},
+        # Starts one of three fixed scan units (the target names it, never a unit name or a command).
+        "vulnerability-scan-now": {"Enabled": True, "Targets": ["scan", "kb-sync", "kev-refresh"]},
     }
 }
 
@@ -260,12 +263,87 @@ def load_operation_allowlist(path: Path) -> Dict[str, Any]:
     return data
 
 
+def merge_missing_default_operations(path: Path) -> List[str]:
+    """Add the operations this release knows about to an older root-owned allowlist; return the names added.
+
+    The same additive merge as Server/merge-operation-allowlist.sh, run by the helper itself so an upgrade heals
+    without any step the previous release's updater does not already perform: that updater installs this helper
+    from the new tree, so the first broker run after the upgrade (the web app nudges one at start) lands here.
+    Entries already in the file are never changed, loosened or removed. Only a regular, root-owned file that is
+    not writable by group/other is touched; anything else is left alone and the normal checks report it.
+    Failure is never fatal: the helper keeps working with the list it has and the refusal names the fix.
+    """
+    import tempfile
+    try:
+        if os.geteuid() != 0 or path.is_symlink() or not path.is_file():
+            return []
+        assert_root_owned_not_writable(path, "Operation allowlist")
+        current = json.loads(path.read_text(encoding="utf-8"))
+        operations = current.get("Operations") if isinstance(current, dict) else None
+        if not isinstance(operations, dict):
+            return []
+        defaults = DEFAULT_OPERATION_ALLOWLIST["Operations"]
+        added = [name for name in defaults if name not in operations]
+        if not added:
+            return []
+        default_paths = defaults["toolkit-git-update"]["InstallPaths"]
+        replacements = []
+        for key in ("APP_ROOT", "CONFIG_DIR", "DATA_DIR", "LOG_DIR"):
+            actual = ""
+            for name in ("toolkit-git-update", "toolkit-update", "restore-backup"):
+                entry = operations.get(name)
+                listed = ((entry or {}).get("InstallPaths") or {}).get(key) if isinstance(entry, dict) else None
+                if isinstance(listed, list) and len(listed) == 1 and isinstance(listed[0], str) and listed[0].startswith("/"):
+                    actual = listed[0]
+                    break
+            if actual and actual != default_paths[key][0]:
+                replacements.append((default_paths[key][0], actual))
+
+        def localise(value: Any) -> Any:
+            if isinstance(value, str):
+                for old, new in replacements:
+                    if value == old or value.startswith(old + "/"):
+                        return new + value[len(old):]
+                return value
+            if isinstance(value, list):
+                return [localise(x) for x in value]
+            if isinstance(value, dict):
+                return {k: localise(v) for k, v in value.items()}
+            return value
+
+        for name in added:
+            operations[name] = localise(defaults[name])
+        fd, tmp = tempfile.mkstemp(prefix=".operation-allowlist.", suffix=".tmp", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(current, indent=2) + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chown(tmp, 0, 0)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+            raise
+        append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation": "system-maintenance-queue", "Event": "allowlist-merged", "Added": added, "AllowlistFile": str(path)})
+        return added
+    except Exception as exc:
+        try:
+            append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation": "system-maintenance-queue", "Event": "allowlist-merge-failed", "Error": str(exc)[:300], "AllowlistFile": str(path)})
+        except Exception:
+            pass
+        return []
+
+
 def validate_request_policy(data: Dict[str, Any], allowlist: Dict[str, Any]) -> None:
     operation = str(data.get("Operation") or "dependencies-update")
     operations = allowlist.get("Operations") if isinstance(allowlist.get("Operations"), dict) else {}
     policy = operations.get(operation) if isinstance(operations.get(operation), dict) else None
     if not policy:
-        raise PermissionError(f"Operation is not present in root-owned allowlist: {operation}")
+        raise PermissionError(f"Operation is not present in root-owned allowlist: {operation}. This list was written by an older install; as root run: sudo bash /opt/endpointops-app/Server/merge-operation-allowlist.sh")
     if operation in {"dependencies-update", "os-kernel-update"}:
         pm = str(data.get("PackageManager") or "auto")
         allowed = [str(x) for x in policy.get("PackageManagers") or []]
@@ -304,6 +382,10 @@ def validate_request_policy(data: Dict[str, Any], allowlist: Dict[str, Any]) -> 
             allowed_values = [str(x) for x in allowed_paths.get(key) or []]
             if allowed_values and value not in allowed_values:
                 raise PermissionError(f"{key} is not allowlisted for restore: {value}")
+    if operation == "vulnerability-scan-now":
+        allowed_targets = [str(x) for x in policy.get("Targets") or sorted(VULNERABILITY_RUN_UNITS)]
+        if str(data.get("Target") or "") not in allowed_targets or str(data.get("Target") or "") not in VULNERABILITY_RUN_UNITS:
+            raise PermissionError(f"vulnerability-scan-now Target must be one of {sorted(VULNERABILITY_RUN_UNITS)}.")
     if operation == "agent-update-trust-change":
         # Structural validation only; bounds reject malformed or oversized requests.
         key_ids = data.get("TrustedUpdateSigningKeyIds") or []
@@ -626,6 +708,220 @@ def run_conform_policy_trust_pin(requested: Dict[str, Any], trust_file: Path) ->
     }
 
 
+CONFORM_SIGNER_APPROVAL_TYPE = "EndpointOps.ConformTrustApproval"
+CONFORM_SIGNER_APPROVAL_ALGORITHM = "RSA-PKCS1v15-SHA256"
+CONFORM_SIGNER_APPROVAL_SUFFIX = ".signer-approval"
+CONFORM_SIGNER_APPROVAL_MAX_BYTES = 16384
+CONFORM_SIGNER_APPROVAL_MAX_SECONDS = 3600
+CONFORM_SIGNER_APPROVAL_CLOCK_SKEW_SECONDS = 300
+CONFORM_AUTOMATIC_APPROVAL_VALID_SECONDS = 600
+CONFORM_FINGERPRINT_HEX_RE = re.compile(r"^[0-9A-F]{64}$")
+
+
+def normalise_conform_fingerprint(value: Any) -> str:
+    """Upper-case colon-separated SHA-256 form, or "" when the value is not a 32-byte hex fingerprint. Colons, spaces and
+    case are the only differences tolerated."""
+    text = re.sub(r"[\s:]", "", str(value or "")).upper()
+    if not CONFORM_FINGERPRINT_HEX_RE.match(text):
+        return ""
+    return ":".join(text[i:i + 2] for i in range(0, 64, 2))
+
+
+def conform_fingerprints_equal(left: Any, right: Any) -> bool:
+    a, b = normalise_conform_fingerprint(left), normalise_conform_fingerprint(right)
+    return bool(a) and bool(b) and hmac.compare_digest(a.encode("ascii"), b.encode("ascii"))
+
+
+def read_conform_trusted_certificates(trust_file: Path) -> List[tuple]:
+    """(fingerprint, PEM) of every certificate pinned in the trust file, after the same ownership and shape checks the
+    pin operation applies. Certificate files and bare key ids cannot sign an approval and are not listed."""
+    read_conform_policy_trust_for_pin(trust_file)
+    if not os.path.lexists(trust_file):
+        return []
+    existing = json.loads(trust_file.read_text(encoding="utf-8"))
+    out = []
+    for entry in _coerce_str_list(existing.get("TrustedPolicySigningCertificates")):
+        try:
+            out.append((conform_certificate_fingerprint(entry), entry))
+        except PermissionError:
+            continue
+    return out
+
+
+def read_conform_signer_preauthorisation(path: Path) -> str:
+    """The fingerprint the server owner pre-authorised for the first signing key, or "" when none was recorded."""
+    if not os.path.lexists(path):
+        return ""
+    if path.is_symlink() or not path.is_file():
+        raise PermissionError(f"{path} is not a regular file, so the pre-authorised signing key was ignored. Inspect it on the server console and run Server/pin-conform-signer-fingerprint.sh again.")
+    assert_root_owned_not_writable(path, "Conform Signer fingerprint file")
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        return ""
+    fingerprint = normalise_conform_fingerprint(text)
+    if not fingerprint:
+        raise PermissionError(f"{path} does not hold a SHA-256 fingerprint, so the pre-authorised signing key was ignored. Run Server/pin-conform-signer-fingerprint.sh again with the fingerprint shown in the Conform Signer.")
+    return fingerprint
+
+
+def read_conform_signer_approval_file(path: Path) -> Dict[str, Any]:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError:
+        raise PermissionError("The signed approval file could not be opened as a regular file. Sign the request in the Conform Signer again and upload the new file.")
+    with os.fdopen(fd, "rb") as handle:
+        st = os.fstat(handle.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > CONFORM_SIGNER_APPROVAL_MAX_BYTES:
+            raise PermissionError("The signed approval file is empty, too large or not a regular file. Sign the request in the Conform Signer again and upload the new file.")
+        raw = handle.read(CONFORM_SIGNER_APPROVAL_MAX_BYTES + 1)
+    try:
+        approval = json.loads(raw.decode("utf-8"))
+    except Exception:
+        raise PermissionError("The signed approval file is not valid JSON. Sign the request in the Conform Signer again and upload the new file.")
+    if not isinstance(approval, dict):
+        raise PermissionError("The signed approval file is not a JSON object. Sign the request in the Conform Signer again and upload the new file.")
+    return approval
+
+
+def _parse_signer_approval_time(value: Any, label: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(str(value or "").strip().replace("Z", "+00:00"))
+    except Exception:
+        raise PermissionError(f"The signed approval has no valid {label}. Sign the request in the Conform Signer again.")
+    if parsed.tzinfo is None:
+        raise PermissionError(f"The signed approval {label} has no time zone. Sign the request in the Conform Signer again.")
+    return parsed.astimezone(timezone.utc)
+
+
+def verify_conform_signer_approval(data: Dict[str, Any], approval: Dict[str, Any], trust_file: Path, now: Optional[datetime] = None) -> str:
+    """Checks a trust-pin approval signed by the Conform Signer against the key pinned in the root-owned trust file and
+    returns the fingerprint of the key that signed it. Everything is refused unless the approval names this request, this
+    exact content, this new key and a signer that is trusted now, and carries a valid signature inside a window of at most
+    an hour. The certificate used to verify is always the pinned one, never anything the approval or the web app supplies."""
+    now = now or datetime.now(timezone.utc)
+    if approval.get("Type") != CONFORM_SIGNER_APPROVAL_TYPE or approval.get("SchemaVersion") != 1:
+        raise PermissionError("This file is not a Conform Signer approval for a signing-key change. Sign the pending request in the Conform Signer again.")
+    if approval.get("SignatureAlgorithm") != CONFORM_SIGNER_APPROVAL_ALGORITHM:
+        raise PermissionError("The signed approval uses a signature method this server does not accept. Update the Conform Signer and sign the request again.")
+    if str(approval.get("Operation") or "") != "conform-policy-trust-pin":
+        raise PermissionError("The signed approval is for a different kind of request. Sign the pending signing-key request in the Conform Signer.")
+    approval_id = str(data.get("ApprovalId") or "")
+    if not hmac.compare_digest(str(approval.get("ApprovalId") or "").encode("utf-8"), approval_id.encode("utf-8")):
+        raise PermissionError("The signed approval was made for a different request than the one waiting. Download the pending request from the setup wizard again, sign it and upload the result.")
+    content = conform_trust_pin_content(data)
+    content_sha = approval_content_sha256(content)
+    if not hmac.compare_digest(str(approval.get("Sha256") or "").strip().lower().encode("utf-8"), content_sha.encode("utf-8")):
+        raise PermissionError("The signed approval does not match the content of the waiting request, so the request may have changed after it was signed. Download the pending request again, check it in the Conform Signer and sign it again.")
+    if not conform_fingerprints_equal(approval.get("NewFingerprint"), content["Fingerprint"]):
+        raise PermissionError("The signed approval names a different new key than the one in the waiting request. Download the pending request again and sign it again.")
+    signature_b64 = approval.get("Signature")
+    signing_fingerprint = normalise_conform_fingerprint(approval.get("SigningFingerprint"))
+    if not isinstance(signature_b64, str) or not signature_b64 or not signing_fingerprint:
+        raise PermissionError("The signed approval carries no signature or does not name the key that signed it. Sign the request in the Conform Signer again.")
+    issued = _parse_signer_approval_time(approval.get("IssuedAt"), "issue time")
+    expires = _parse_signer_approval_time(approval.get("ExpiresAt"), "expiry time")
+    if now > expires:
+        raise PermissionError("The signed approval has expired (an approval is valid for at most 1 hour). Sign the request in the Conform Signer again and upload the new file.")
+    if (expires - issued).total_seconds() > CONFORM_SIGNER_APPROVAL_MAX_SECONDS or expires <= issued:
+        raise PermissionError("The signed approval's validity is longer than 1 hour or ends before it starts, so it was refused. Sign the request again with the current Conform Signer.")
+    if (issued - now).total_seconds() > CONFORM_SIGNER_APPROVAL_CLOCK_SKEW_SECONDS:
+        raise PermissionError("The signed approval is dated in the future. Check the clock on the computer running the Conform Signer and on this server, then sign the request again.")
+    trusted = read_conform_trusted_certificates(trust_file)
+    if not trusted:
+        raise PermissionError("No signing key is trusted on this server yet, so there is nothing that can sign an approval. Use the console approval for the first key, or pre-authorise the Conform Signer's fingerprint on the server.")
+    signer_pem = ""
+    for fingerprint, pem in trusted:
+        if conform_fingerprints_equal(fingerprint, signing_fingerprint):
+            signer_pem = pem
+    if not signer_pem:
+        raise PermissionError("The approval was signed by a key this server does not trust now. Only the signing key that is currently trusted can approve a change. Sign it with that key in the Conform Signer (choose the old key's file), or use the console approval.")
+    try:
+        signature = base64.b64decode(signature_b64, validate=True)
+    except Exception:
+        raise PermissionError("The signed approval's signature is not valid base64. Sign the request in the Conform Signer again.")
+    covered = {k: v for k, v in approval.items() if k != "Signature"}
+    if not verify_signature_with_certificate(signer_pem, canonical_json_bytes(covered), signature):
+        raise PermissionError("The signature on the approval does not verify against the trusted key, so the file was changed or was not signed by it. Sign the request in the Conform Signer again.")
+    return signing_fingerprint
+
+
+def write_conform_automatic_root_approval(approval_dir: Path, data: Dict[str, Any], approved_by: str, source: str, extra: Dict[str, Any]) -> None:
+    approval_id = str(data.get("ApprovalId") or "").strip()
+    now = datetime.now(timezone.utc)
+    approval = {
+        "Approved": True,
+        "ApprovalId": approval_id,
+        "Operation": "conform-policy-trust-pin",
+        "Sha256": request_content_sha256(data),
+        "ApprovedBy": approved_by,
+        "ApprovalSource": source,
+        "CreatedAt": now.isoformat(timespec="seconds"),
+        "ExpiresAt": (now + timedelta(seconds=CONFORM_AUTOMATIC_APPROVAL_VALID_SECONDS)).isoformat(timespec="seconds"),
+    }
+    approval.update(extra)
+    write_json_atomic(approval_dir / f"{approval_id}.json", approval, mode=0o600)
+
+
+def _log_conform_approval_event(data: Dict[str, Any], event: str, **fields: Any) -> None:
+    append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {
+        "Operation": "conform-policy-trust-pin",
+        "Event": event,
+        "RequestId": str(data.get("RequestId") or ""),
+        "ApprovalId": str(data.get("ApprovalId") or ""),
+        "RequestedBy": str(data.get("RequestedBy") or ""),
+        **fields,
+    })
+
+
+def try_conform_trust_pin_automatic_approval(data: Dict[str, Any], approval_dir: Path, queue_dir: Path, trust_file: Path, signer_fingerprint_file: Path) -> str:
+    """Gives a conform-policy-trust-pin request the root approval it would otherwise wait for on the console, in exactly two
+    cases and only after the checks above: the Conform Signer signed it with the key trusted now (a rotation or
+    replacement), or no key is trusted yet and the certificate is the fingerprint the server owner pre-authorised. Returns
+    "" when an approval was written, otherwise a plain-language note on why the request keeps waiting for the console
+    approval. Nothing here is reachable without the request's own signature and policy checks having passed first."""
+    approval_id = str(data.get("ApprovalId") or "").strip()
+    note = ""
+    signer_approval_path = queue_dir / f"{approval_id}{CONFORM_SIGNER_APPROVAL_SUFFIX}"
+    if os.path.lexists(signer_approval_path):
+        try:
+            signing_fingerprint = verify_conform_signer_approval(data, read_conform_signer_approval_file(signer_approval_path), trust_file)
+            write_conform_automatic_root_approval(approval_dir, data, f"conform-signer:{signing_fingerprint}", "conform-signer", {"SigningFingerprint": signing_fingerprint})
+            _log_conform_approval_event(data, "conform-signer-approval-accepted", SigningFingerprint=signing_fingerprint, NewFingerprint=conform_trust_pin_content(data)["Fingerprint"], Cause="The approval was signed by the signing key trusted now and matches this request exactly.")
+            signer_approval_path.unlink(missing_ok=True)
+            return ""
+        except PermissionError as exc:
+            note = f"The signed approval was refused: {exc}"
+        except Exception as exc:
+            note = f"The signed approval could not be read ({exc}). Sign the request in the Conform Signer again and upload the new file."
+        _log_conform_approval_event(data, "conform-signer-approval-rejected", Cause=note)
+        try:
+            signer_approval_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+    try:
+        preauthorised = read_conform_signer_preauthorisation(signer_fingerprint_file)
+    except PermissionError as exc:
+        _log_conform_approval_event(data, "conform-preauthorised-key-ignored", Cause=str(exc))
+        return note or str(exc)
+    if not preauthorised:
+        return note
+    content = conform_trust_pin_content(data)
+    try:
+        trusted_now = read_conform_policy_trust_for_pin(trust_file)
+    except PermissionError as exc:
+        return note or str(exc)
+    if trusted_now or content["ReplaceExisting"] or content["ReplacesFingerprints"]:
+        return note
+    if not conform_fingerprints_equal(content["Fingerprint"], preauthorised):
+        cause = f"The key in this request ({content['Fingerprint']}) is not the fingerprint pre-authorised on this server ({preauthorised}), so it waits for a console approval. If this is the right key, run Server/pin-conform-signer-fingerprint.sh with its fingerprint, or approve the request on the console."
+        _log_conform_approval_event(data, "conform-preauthorised-key-not-used", Cause=cause)
+        return note or cause
+    write_conform_automatic_root_approval(approval_dir, data, f"preauthorised-fingerprint:{preauthorised}", "preauthorised-fingerprint", {"PreauthorisedFingerprint": preauthorised})
+    _log_conform_approval_event(data, "conform-preauthorised-key-accepted", Fingerprint=content["Fingerprint"], Cause="No signing key was trusted yet and this certificate is the fingerprint pre-authorised on this server.")
+    return ""
+
+
 def run_agent_fleet_job(jobs: List[Dict[str, Any]], approved_dir: Path, request_id: str, report_owner: str, report_group: str) -> Dict[str, Any]:
     """Drops an approved fleet-wide AgentUpdate/AgentLifecycle job-list
     descriptor for the web app to pick up and actually enqueue. Deliberately
@@ -645,7 +941,18 @@ def run_agent_fleet_job(jobs: List[Dict[str, Any]], approved_dir: Path, request_
         raise PermissionError("agent-fleet-job RequestId is missing or has an invalid format.")
     # Enforce explicit directory permissions rather than relying on the process umask. Ownership is root by construction: this process (euid 0) creates the directory.
     approved_dir.mkdir(parents=True, exist_ok=True)
-    os.chmod(approved_dir, 0o700)
+    # The web app has to list this directory and delete each descriptor once it has applied it, so the directory belongs to the
+    # web app's account (mode 0700), not to root. Left root-owned the web app could neither read nor clear it: every approved fleet
+    # job stayed unapplied and every later fleet request failed on the listing. The descriptor itself was already handed over
+    # the same way. Opened with O_NOFOLLOW so a symlink the web app swapped in cannot make this root process change another path.
+    dir_fd = os.open(str(approved_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        if report_owner or report_group:
+            dir_uid, dir_gid = resolve_uid_gid(report_owner, report_group)
+            os.fchown(dir_fd, -1 if dir_uid is None else dir_uid, -1 if dir_gid is None else dir_gid)
+        os.fchmod(dir_fd, 0o700)
+    finally:
+        os.close(dir_fd)
     descriptor = {
         "Version": VERSION,
         "GeneratedAt": now_iso(),
@@ -978,6 +1285,13 @@ def verify_toolkit_update_trust(zip_path: Path, actual_sha: str, minimum_version
 
 
 SIGNATURE_VERIFIED_OPERATIONS = ("toolkit-update", "toolkit-git-update")
+# Operations that only start a fixed unprivileged unit chosen from a hardcoded map: nothing for a root approver to review.
+UNIT_START_OPERATIONS = ("vulnerability-scan-now",)
+VULNERABILITY_RUN_UNITS = {
+    "scan": "endpointops-vulnerability-scan.service",
+    "kb-sync": "endpointops-vuln-kb-sync.service",
+    "kev-refresh": "endpointops-kev-refresh.service",
+}
 
 
 def operation_skips_root_approval(operation: Any) -> bool:
@@ -991,11 +1305,16 @@ def operation_skips_root_approval(operation: Any) -> bool:
     approval it has no way to supply, while the human gate stays on unsigned
     system changes. Named + testable so it cannot silently drift from the web
     side's matching exemption in sign_privileged_queue_request()."""
-    return str(operation or "dependencies-update") in SIGNATURE_VERIFIED_OPERATIONS
+    return str(operation or "dependencies-update") in SIGNATURE_VERIFIED_OPERATIONS + UNIT_START_OPERATIONS
 
 
 # Operations whose root approval is bound to the content it authorises (a trust bundle or job batch the web app chooses after it knows the ApprovalId).
 CONTENT_BOUND_APPROVAL_OPERATIONS = ("agent-update-trust-change", "agent-fleet-job", "conform-policy-trust-pin")
+# Operations the maintenance cooldown never applies to. The cooldown exists to stop repeated package-manager runs; it must not
+# swallow an action an administrator explicitly asked for and a root operator explicitly approved. A content-bound approval is
+# single-use, so skipping its request would also lose the approval and the work with it (a fleet job, a trust change and a
+# policy-key pin approved within the cooldown of any other success were all dropped this way).
+COOLDOWN_EXEMPT_OPERATIONS = ("toolkit-update", "toolkit-git-update") + CONTENT_BOUND_APPROVAL_OPERATIONS + UNIT_START_OPERATIONS
 # A content-bound request whose approval does not exist yet is parked under
 # this suffix instead of being rejected: its content hash is only knowable
 # once the request exists, so the approval is necessarily written after it.
@@ -1077,7 +1396,7 @@ def verify_content_bound_approval(data: Dict[str, Any], approval: Dict[str, Any]
             raise PermissionError(f"Root approval for {operation} was given by its own requester ({requested_by}); this install has more than one admin, so a different person must approve.")
 
 
-def verify_root_approval(data: Dict[str, Any], approval_dir: Path, require_approval: bool) -> None:
+def verify_root_approval(data: Dict[str, Any], approval_dir: Path, require_approval: bool, queue_dir: Optional[Path] = None, conform_trust_file: Optional[Path] = None, conform_signer_fingerprint_file: Optional[Path] = None) -> None:
     if not require_approval and not bool(data.get("RequiresRootApproval")):
         return
     operation = str(data.get("Operation") or "dependencies-update")
@@ -1091,6 +1410,14 @@ def verify_root_approval(data: Dict[str, Any], approval_dir: Path, require_appro
         # disagrees with its own content is refused at once rather than held
         # for an approver to be shown.
         raise PermissionError(f"{operation} request Sha256 does not match the content it carries.")
+    if content_bound and not os.path.lexists(approval_path) and operation == "conform-policy-trust-pin" and queue_dir is not None:
+        automatic_note = try_conform_trust_pin_automatic_approval(
+            data, approval_dir, queue_dir,
+            conform_trust_file or DEFAULT_CONFORM_POLICY_TRUST_FILE,
+            conform_signer_fingerprint_file or DEFAULT_CONFORM_SIGNER_FINGERPRINT_FILE,
+        )
+        if automatic_note:
+            raise RootApprovalPending(f"Waiting for a root approval of this {operation} request: {approval_path}. {automatic_note}")
     if content_bound and not os.path.lexists(approval_path):
         raise RootApprovalPending(f"Waiting for a root approval of this {operation} request: {approval_path}")
     if not approval_path.exists() or not approval_path.is_file() or approval_path.is_symlink():
@@ -1908,6 +2235,26 @@ def run_restart_broker_service(timeout: int) -> Dict[str, Any]:
     }
 
 
+def run_vulnerability_scan_now(target: str, timeout: int) -> Dict[str, Any]:
+    """Starts one scan unit now without waiting for it (a scan can take many minutes; the unit records its own progress and
+    result). The unit name comes from VULNERABILITY_RUN_UNITS, never from the request."""
+    if os.geteuid() != 0:
+        raise PermissionError("This helper must run as root.")
+    unit = VULNERABILITY_RUN_UNITS.get(str(target or ""))
+    if not unit:
+        raise PermissionError(f"vulnerability-scan-now Target is not one of {sorted(VULNERABILITY_RUN_UNITS)}: {target!r}")
+    started = now_iso()
+    append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation": "vulnerability-scan-now", "Event": "start", "Unit": unit})
+    proc = subprocess.run(["systemctl", "start", "--no-block", unit], text=True, capture_output=True, timeout=timeout)
+    succeeded = proc.returncode == 0
+    return {
+        "Version": VERSION, "GeneratedAt": now_iso(), "Operation": "vulnerability-scan-now", "StartedAt": started, "EndedAt": now_iso(),
+        "Succeeded": succeeded, "ExitCode": proc.returncode, "Unit": unit,
+        "FriendlyMessage": f"{unit} started." if succeeded else f"{unit} could not be started -- see StderrTail.",
+        "StdoutTail": proc.stdout[-4096:], "StderrTail": proc.stderr[-4096:],
+    }
+
+
 def read_request(path: Path) -> Dict[str, Any]:
     st = path.stat()
     if not path.is_file():
@@ -1927,7 +2274,7 @@ def read_request(path: Path) -> Dict[str, Any]:
     if not re.match(r"^(?:v)?(?:\d{2}\.\d{2}\.\d+|(?:\d+\.)?\d{2}\.\d{2}\.[01]\.\d+)$", schema):
         raise ValueError(f"Unsupported request schema version: {schema or 'missing'}")
     op = str(data.get("Operation") or "dependencies-update")
-    if op not in {"dependencies-update", "os-kernel-update", "toolkit-update", "toolkit-git-update", "restore-backup", "acme-renew-now", "restart-broker-service", "agent-update-trust-change", "conform-policy-trust-pin", "agent-fleet-job"}:
+    if op not in {"dependencies-update", "os-kernel-update", "toolkit-update", "toolkit-git-update", "restore-backup", "acme-renew-now", "restart-broker-service", "agent-update-trust-change", "conform-policy-trust-pin", "agent-fleet-job", "vulnerability-scan-now"}:
         raise ValueError(f"Unsupported request operation: {op}")
     if data.get("Source") != "EndpointOpsWeb":
         raise ValueError("Unsupported request source.")
@@ -1957,6 +2304,7 @@ def process_queue(
     agent_update_trust_file: Path = DEFAULT_AGENT_UPDATE_TRUST_FILE,
     agent_fleet_job_approved_dir: Path = DEFAULT_AGENT_FLEET_JOB_APPROVED_DIR,
     conform_policy_trust_file: Path = DEFAULT_CONFORM_POLICY_TRUST_FILE,
+    conform_signer_fingerprint_file: Path = DEFAULT_CONFORM_SIGNER_FINGERPRINT_FILE,
 ) -> Dict[str, Any]:
     # No root-owned enable-file gate: web admins only queue requests; this helper is the execution boundary.
     queue_dir.mkdir(parents=True, exist_ok=True)
@@ -1965,6 +2313,7 @@ def process_queue(
         # Kill switch: touching this file halts all root-privileged processing; queued requests stay in place until it is removed.
         append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation": "system-maintenance-queue", "Event": "paused", "RolloutPauseFile": str(rollout_pause_file)})
         return {"Version": VERSION, "GeneratedAt": now_iso(), "Operation": "system-maintenance-queue", "Succeeded": True, "Paused": True, "Message": f"Rollout is paused: {rollout_pause_file} exists. No queued requests were processed.", "QueueDir": str(queue_dir), "Processed": 0, "Rejected": 0, "Failed": 0, "Skipped": 0, "Results": []}
+    merged_operations = merge_missing_default_operations(allowlist_file)
     allowlist = load_operation_allowlist(allowlist_file)
     append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation":"system-maintenance-queue", "Event":"start", "QueueDir":str(queue_dir), "ReportPath":str(report_path), "RequireSignedRequests": bool(require_signed_requests), "RequireRootApproval": bool(require_root_approval)})
     report: Dict[str, Any] = {
@@ -1978,6 +2327,8 @@ def process_queue(
         "Skipped": 0,
         "Results": [],
     }
+    if merged_operations:
+        report["AllowlistOperationsAdded"] = merged_operations
     candidates = sorted(queue_dir.glob("*.json"), key=lambda p: p.stat().st_mtime if p.exists() else 0)
     requests = candidates[:MAX_REQUESTS_PER_RUN]
     deferred = candidates[MAX_REQUESTS_PER_RUN:]
@@ -1998,21 +2349,17 @@ def process_queue(
             append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation":str(req.get("Operation") or "dependencies-update"), "Event":"request-read", "RequestId":request_id, "RequestFile":str(req_path), "SchemaVersion":str(req.get("SchemaVersion") or "")})
             verify_request_signature(req, signing_secret_file, bool(require_signed_requests))
             validate_request_policy(req, allowlist)
-            # Signature-verified toolkit operations verify their signed manifest / GPG-signed tag downstream (see operation_skips_root_approval),
-            # so they skip the root-approval file required of every other operation. StepUpVerified exempts nothing: the web app sets it itself.
-            if not operation_skips_root_approval(req.get("Operation")):
-                verify_root_approval(req, approval_dir, bool(require_root_approval))
             if not request_id:
                 raise ValueError("Missing RequestId.")
-            if request_id in processed_ids:
-                report["Skipped"] += 1
-                result.update({"Succeeded": True, "Skipped": True, "Reason": "duplicate RequestId", "EndedAt": now_iso()})
-                req_path.unlink(missing_ok=True)
-                report["Results"].append(result)
-                continue
+            # The cooldown is decided before an approval is consumed, so a request skipped for it leaves its approval usable for the next try.
             operation_for_cooldown = str(req.get("Operation") or "dependencies-update")
             # Explicit toolkit updates ("toolkit-update" and "toolkit-git-update") are exempt from the cooldown; both Operation names must be listed.
-            if operation_for_cooldown not in ("toolkit-update", "toolkit-git-update") and cooldown_seconds and last_success_epoch and (now_epoch - last_success_epoch) < cooldown_seconds:
+            # Root-approved trust and job operations are exempt too: the approval is the rate limit, and a cooldown skip would consume the request the approver just handed back.
+            cooldown_active = bool(
+                operation_for_cooldown not in COOLDOWN_EXEMPT_OPERATIONS
+                and cooldown_seconds and last_success_epoch and (now_epoch - last_success_epoch) < cooldown_seconds
+            )
+            if cooldown_active:
                 report["Skipped"] += 1
                 wait_seconds = int(cooldown_seconds - (now_epoch - last_success_epoch))
                 result.update({"Succeeded": True, "Skipped": True, "Reason": "cooldown active", "WaitSeconds": max(0, wait_seconds), "EndedAt": now_iso()})
@@ -2022,6 +2369,17 @@ def process_queue(
                     result["MovedTo"] = str(skipped)
                 except Exception:
                     pass
+                append_json_log(DEFAULT_SYSTEM_MAINTENANCE_LOG, {"Operation": operation_for_cooldown, "Event": "request-skipped", "RequestId": request_id, "RequestFile": str(req_path), "Reason": "cooldown active", "WaitSeconds": max(0, wait_seconds), "CooldownSeconds": cooldown_seconds, "MovedTo": result.get("MovedTo", "")})
+                report["Results"].append(result)
+                continue
+            # Signature-verified toolkit operations verify their signed manifest / GPG-signed tag downstream (see operation_skips_root_approval),
+            # so they skip the root-approval file required of every other operation. StepUpVerified exempts nothing: the web app sets it itself.
+            if not operation_skips_root_approval(req.get("Operation")):
+                verify_root_approval(req, approval_dir, bool(require_root_approval), queue_dir, conform_policy_trust_file, conform_signer_fingerprint_file)
+            if request_id in processed_ids:
+                report["Skipped"] += 1
+                result.update({"Succeeded": True, "Skipped": True, "Reason": "duplicate RequestId", "EndedAt": now_iso()})
+                req_path.unlink(missing_ok=True)
                 report["Results"].append(result)
                 continue
             operation = str(req.get("Operation") or "dependencies-update")
@@ -2077,6 +2435,8 @@ def process_queue(
                 action_report = run_agent_update_trust_change(req, agent_update_trust_file)
             elif operation == "conform-policy-trust-pin":
                 action_report = run_conform_policy_trust_pin(req, conform_policy_trust_file)
+            elif operation == "vulnerability-scan-now":
+                action_report = run_vulnerability_scan_now(str(req.get("Target") or ""), clamp_timeout(req.get("TimeoutSeconds")))
             elif operation == "agent-fleet-job":
                 action_report = run_agent_fleet_job(req.get("Jobs") or [], agent_fleet_job_approved_dir, request_id, report_owner, report_group)
             else:
@@ -2087,8 +2447,9 @@ def process_queue(
                 report["Processed"] += 1
                 processed_ids.append(request_id)
                 state["ProcessedRequestIds"] = processed_ids[-MAX_PROCESSED_IDS:]
-                state["LastSuccessEpoch"] = time.time()
-                state["LastSuccessAt"] = now_iso()
+                if operation not in UNIT_START_OPERATIONS:
+                    state["LastSuccessEpoch"] = time.time()
+                    state["LastSuccessAt"] = now_iso()
                 try:
                     req_path.unlink()
                 except FileNotFoundError:
@@ -2132,7 +2493,7 @@ def process_queue(
     # Cleanup stale failed/bad/skipped artifacts to reduce operational noise.
     cutoff = time.time() - max(MAX_REQUEST_AGE_SECONDS, 3600)
     removed = 0
-    for pattern in ("*.json.bad", "*.json.failed", "*.json.skipped", "*.json" + AWAITING_ROOT_APPROVAL_SUFFIX):
+    for pattern in ("*.json.bad", "*.json.failed", "*.json.skipped", "*.json" + AWAITING_ROOT_APPROVAL_SUFFIX, "*" + CONFORM_SIGNER_APPROVAL_SUFFIX):
         for old in queue_dir.glob(pattern):
             try:
                 if old.stat().st_mtime < cutoff:
@@ -2145,7 +2506,25 @@ def process_queue(
 
     # A request parked for its root approval is an expected state, not a
     # broker failure, so it must not turn the oneshot unit's exit code red.
-    report["Succeeded"] = report["Failed"] == 0 and report["Rejected"] == 0 and (report["Processed"] > 0 or bool(report.get("AwaitingApproval")))
+    # A cooldown skip is a normal outcome too: the request was valid and is simply too soon after the last
+    # successful run. An all-skipped run therefore succeeds (exit 0), and the skip stays visible in the report.
+    report["Succeeded"] = report["Failed"] == 0 and report["Rejected"] == 0 and (report["Processed"] > 0 or bool(report.get("AwaitingApproval")) or report["Skipped"] > 0)
+    cooldown_waits = [int(r.get("WaitSeconds") or 0) for r in report["Results"] if isinstance(r, dict) and r.get("Skipped") and r.get("Reason") == "cooldown active"]
+    if cooldown_waits and report["Succeeded"]:
+        retry_in = max(cooldown_waits)
+        report["SkippedForCooldown"] = len(cooldown_waits)
+        report["RetryAfterSeconds"] = retry_in
+        report["RetryAt"] = datetime.fromtimestamp(time.time() + retry_in).astimezone().isoformat(timespec="seconds")
+        report["Message"] = f"{len(cooldown_waits)} request(s) skipped: a maintenance run succeeded less than {cooldown_seconds} seconds ago. Ask again after {report['RetryAt']}."
+    problems = [r for r in report["Results"] if isinstance(r, dict) and r.get("Error")]
+    if problems and not report["Succeeded"]:
+        # A rejected or failed request is what turns the unit red, not a cooldown skip alongside it: say which request and what to do.
+        first = problems[0]
+        skip_note = f" {report['Skipped']} other request(s) were skipped for the cooldown; that is normal and did not cause this." if report["Skipped"] else ""
+        report["Message"] = (
+            f"{report['Rejected']} request(s) were rejected and {report['Failed']} failed. First problem: {first.get('Error')}. "
+            f"The rejected file was moved aside (*.json.bad) and nothing was run for it. Correct the request in EndpointOps and queue it again.{skip_note}"
+        )
     if not requests:
         report["Succeeded"] = True
         report["NoWork"] = True
@@ -2323,6 +2702,7 @@ def main(argv: List[str]) -> int:
     q.add_argument("--agent-update-trust-file", default=str(DEFAULT_AGENT_UPDATE_TRUST_FILE))
     q.add_argument("--agent-fleet-job-approved-dir", default=str(DEFAULT_AGENT_FLEET_JOB_APPROVED_DIR))
     q.add_argument("--conform-policy-trust-file", default=str(DEFAULT_CONFORM_POLICY_TRUST_FILE))
+    q.add_argument("--conform-signer-fingerprint-file", default=str(DEFAULT_CONFORM_SIGNER_FINGERPRINT_FILE))
 
     # Offline repair for a character-exploded trust file, usable when the guard refuses to start the web service.
     rp = sub.add_parser(
@@ -2379,6 +2759,7 @@ def main(argv: List[str]) -> int:
                 Path(args.agent_update_trust_file),
                 Path(args.agent_fleet_job_approved_dir),
                 conform_policy_trust_file=Path(args.conform_policy_trust_file),
+                conform_signer_fingerprint_file=Path(args.conform_signer_fingerprint_file),
             )
         else:
             raise RuntimeError("Unsupported command.")

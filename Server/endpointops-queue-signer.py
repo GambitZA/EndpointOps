@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "26.12.13"
+VERSION = "26.12.14"
 DEFAULT_SOCKET_PATH = Path("/run/endpointops-privileged/queue-signer.sock")
 DEFAULT_SECRET_FILE = Path("/etc/endpointops-privileged/request-signing.key")
 DEFAULT_ALLOWLIST_FILE = Path("/etc/endpointops-privileged/operation-allowlist.json")
@@ -85,6 +85,8 @@ DEFAULT_OPERATION_ALLOWLIST: Dict[str, Any] = {
         "agent-update-trust-change": {"Enabled": True},
         "conform-policy-trust-pin": {"Enabled": True},
         "agent-fleet-job": {"Enabled": True},
+        # Starts one of three fixed scan units (the target names it, never a unit name or a command).
+        "vulnerability-scan-now": {"Enabled": True, "Targets": ["scan", "kb-sync", "kev-refresh"]},
     }
 }
 
@@ -182,7 +184,7 @@ def validate_request_policy(data: Dict[str, Any], allowlist: Dict[str, Any]) -> 
     operations = allowlist.get("Operations") if isinstance(allowlist.get("Operations"), dict) else {}
     policy = operations.get(operation) if isinstance(operations.get(operation), dict) else None
     if not policy:
-        raise PermissionError(f"Operation is not present in root-owned allowlist: {operation}")
+        raise PermissionError(f"Operation is not present in root-owned allowlist: {operation}. This list was written by an older install; as root run: sudo bash /opt/endpointops-app/Server/merge-operation-allowlist.sh")
     if operation in {"dependencies-update", "os-kernel-update"}:
         pm = str(data.get("PackageManager") or "auto")
         allowed = [str(x) for x in policy.get("PackageManagers") or []]
@@ -235,6 +237,10 @@ def validate_request_policy(data: Dict[str, Any], allowlist: Dict[str, Any]) -> 
         replaces = data.get("ReplacesFingerprints", [])
         if not isinstance(replaces, list) or len(replaces) > 32 or any(not isinstance(x, str) or len(x) > 256 for x in replaces):
             raise PermissionError("conform-policy-trust-pin ReplacesFingerprints must be a list of at most 32 strings.")
+    if operation == "vulnerability-scan-now":
+        allowed_targets = [str(x) for x in policy.get("Targets") or ["scan", "kb-sync", "kev-refresh"]]
+        if str(data.get("Target") or "") not in allowed_targets:
+            raise PermissionError(f"vulnerability-scan-now Target must be one of {allowed_targets}.")
     if operation == "agent-fleet-job":
         jobs = data.get("Jobs") if isinstance(data.get("Jobs"), list) else None
         if not jobs or len(jobs) > 500:
