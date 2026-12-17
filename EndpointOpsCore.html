@@ -7567,7 +7567,7 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
 
 What changed in each release, newest first. Earlier releases are not listed.
 
-## v26.12.15 - One layout, hands-off vulnerability matching and safer agent updates
+## v26.12.16 - One layout, hands-off vulnerability matching and safer agent updates
 
 *12 December 2026*
 
@@ -7601,7 +7601,7 @@ What changed in each release, newest first. Earlier releases are not listed.
 
 **Updates keep your allowlist.** Toolkit updates now add any new operations to the privileged helper's allowlist without changing entries you have tightened, so a server upgraded in place no longer needs a manual edit. The first time the Core starts after such an upgrade it also asks the maintenance broker to add them, so no step on the server is needed.
 
-**Updates keep your allowlist the first time too.** On a server upgraded from the previous release, the allowlist is now completed as soon as the web service starts after the update, so Run scan now and the other new actions work straight away instead of being refused until some other maintenance action happened to run. The web service itself still has no right to start maintenance; the service definition asks for it as root.
+**Updates keep your allowlist the first time too.** On a server upgraded from the previous release, the allowlist is now completed as soon as the web service starts after the update, so Run scan now and the other new actions work straight away instead of being refused until some other maintenance action happened to run. The same step turns on the vulnerability scan timer and the other always-on timers that the previous release's updater could not enable, so scheduled scans run after the upgrade too. The web service itself still has no right to start maintenance; the service definition asks for it as root.
 
 **Older releases are refused when you name them, too.** Updating to a specific older version, or applying an older ZIP, is now refused with a plain message when downgrades are not allowed on the server, the same as the latest-release update already did. Re-applying the installed version still works. If you do allow a rollback on purpose, each one is recorded as a warning in the toolkit update log.
 

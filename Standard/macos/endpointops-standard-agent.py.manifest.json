@@ -1,11 +1,11 @@
 {
   "ArtifactType": "standard-agent",
   "Canonicalization": "json-sort-keys-no-whitespace-v1",
-  "CreatedAt": "2026-12-17T10:06:22+02:00",
+  "CreatedAt": "2026-12-17T13:36:35+02:00",
   "FileName": "endpointops-standard-agent.py",
   "KeyId": "endpointops-agent-signing-v1",
   "Platform": "macos",
-  "Sha256": "d280489a2de9b3d1a0a5003e40421cdd9e0adbdb0a731d7a5b111368fca87f19",
+  "Sha256": "6fba893cb8a67962eb0e96769afc831a070ac655d5fb540529aae84833b21515",
   "SignatureAlgorithm": "rsa-pkcs1v15-sha256",
-  "Version": "26.12.15"
+  "Version": "26.12.16"
 }

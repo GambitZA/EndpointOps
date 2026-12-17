@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
-VERSION = '26.12.15'
+VERSION = '26.12.16'
 
 # --- Server-cert pinning ----------------------------------------------------
 # When the enrolment package carries PinnedServerCertSha256 (self-signed server),
