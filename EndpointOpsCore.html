@@ -5785,13 +5785,13 @@ Toolkit update packages and Standard agent self-updates need a manifest signed o
 - **File checks.** `RequiredFilesSync.RequireSha256` defaults to `true`. Leave it on.
 - **Compliance CSVs.** For Enterprise mode, `RequireSignedComplianceCsv` puts `ComplianceSoftware.csv`, `UninstallList.csv` and `Exclusions.csv` under the same certificate signing as `config.json` and `RequiredFiles.json`. Turn it on if the network share that holds them is not tightly access-controlled.
 
-### Toolkit ZIP updates refuse a downgrade
+### Toolkit updates refuse a downgrade
 
-The server reads the installed `Version` from `EndpointOps.manifest.json` in the application folder and refuses a ZIP that is older.
+The server reads the installed `Version` from `EndpointOps.manifest.json` in the application folder and refuses a release that is older, whether it arrives as a ZIP, as the latest release or as a specific version you name.
 
 - Forward updates and re-applying the same version work as usual.
 - A fresh install with no manifest is not checked.
-- To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older ZIP, then set it back to `false` straight away. Nothing alerts you if it stays on.
+- To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older release, then set it back to `false` straight away. While it is on, each downgrade is recorded as a warning in the toolkit update log, and nothing else alerts you if it stays on.
 
 ### Root-approval files authorize one operation
 
@@ -7024,11 +7024,11 @@ endpointops-toolkit-update --zip /root/EndpointOpsPlatform_vNEW.zip --sha256 &lt
 
 ### Toolkit update fails with "refusing a rollback/downgrade"
 
-**Cause.** The signed toolkit ZIP is older than the installed version in `/opt/endpointops-app/EndpointOps.manifest.json`. This is deliberate. It is not a signature or connection problem.
+**Cause.** The release you applied (a ZIP, or a specific version you named) is older than the installed version in `/opt/endpointops-app/EndpointOps.manifest.json`. This is deliberate. It is not a signature or connection problem.
 
 **Fix.**
 1. Check that you are deploying the version you intend.
-2. To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older ZIP, then set it back to `false` straight away.
+2. To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older release, then set it back to `false` straight away.
 
 ### Toolkit update is queued but the version does not change
 
@@ -7567,11 +7567,13 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
 
 What changed in each release, newest first. Earlier releases are not listed.
 
-## v26.12.14 - One layout, hands-off vulnerability matching and safer agent updates
+## v26.12.15 - One layout, hands-off vulnerability matching and safer agent updates
 
 *12 December 2026*
 
 **Update failures are visible where you look.** Opening an endpoint from the inventory now shows when its last agent update did not apply, with the cause and the next step, instead of reporting it as healthy. In the staged rollout dialog a ring is marked passed only when every endpoint in it updated; otherwise it shows how many failed or have not updated, and what to do. Duplicate tags are shown once, waiting-for-approval ages read "just now" or "2 minutes ago", the enrollment-token warning says what to do about tokens that expire within 24 hours, and the server-health band clears a paused-rollout line as soon as the rollout is resumed or halted.
+
+**Run scan now on a new server.** When no advisories are recorded yet and coverage is incomplete, for example on a server that has not downloaded its security catalogues, the Vulnerabilities page now offers Run scan now and Refresh KEV now. Before, the page named the problem but offered only Scanner settings.
 
 **One layout.** The Bridge layout is now the only layout. The Default and Dead Reckoning looks and the layout picker are gone; **Appearance** keeps the light and dark choice. The page no longer flashes the old layout, a placeholder version number or the wrong deployment mode when you refresh: it remembers the last mode, version and pages for each server and draws those first, shows grey placeholders on a first visit and fills them in without the page moving, and if the server cannot be reached it says so and offers Retry. The sign-in page uses the same look.
 
@@ -7598,6 +7600,10 @@ What changed in each release, newest first. Earlier releases are not listed.
 - Starting a rollout while one is running, or with a version the server cannot offer, is refused.
 
 **Updates keep your allowlist.** Toolkit updates now add any new operations to the privileged helper's allowlist without changing entries you have tightened, so a server upgraded in place no longer needs a manual edit. The first time the Core starts after such an upgrade it also asks the maintenance broker to add them, so no step on the server is needed.
+
+**Updates keep your allowlist the first time too.** On a server upgraded from the previous release, the allowlist is now completed as soon as the web service starts after the update, so Run scan now and the other new actions work straight away instead of being refused until some other maintenance action happened to run. The web service itself still has no right to start maintenance; the service definition asks for it as root.
+
+**Older releases are refused when you name them, too.** Updating to a specific older version, or applying an older ZIP, is now refused with a plain message when downgrades are not allowed on the server, the same as the latest-release update already did. Re-applying the installed version still works. If you do allow a rollback on purpose, each one is recorded as a warning in the toolkit update log.
 
 **Dependency update runs again.** Starting a dependency update from the Core was refused with "Operation field is missing or blank". It is queued correctly now. A request skipped because a maintenance run finished a few minutes earlier is no longer reported as a failed run; the status page says it was skipped for the cooldown and when to ask again.
 
@@ -9002,7 +9008,7 @@ The capabilities are `Package.Ensure` (winget on Windows, Homebrew on macOS) and
     <div class="maintenanceCard">
       <div class="cardTitleRow"><div><h3>Update to latest</h3><p class="small">One click. Pulls the newest <b>signed</b> release, verifies its signature, backs up the current install, applies it, and restarts &mdash; and refuses anything older than what's installed. No ZIP to build or upload.</p></div><span class="miniStatus"><span class="statusDot"></span><span>verified</span></span></div>
       <div class="fieldStack">
-        <label class="fieldBlock" for="toolkitGitRef" data-tier="advanced"><span class="fieldLabel">Specific version <span class="small">(advanced)</span></span><span class="fieldControl"><input id="toolkitGitRef" type="text" placeholder="latest"><span class="fieldHelp">Leave blank for the latest verified release. Enter a signed tag (e.g. v26.01.1) only to pin or deliberately roll back.</span></span></label>
+        <label class="fieldBlock" for="toolkitGitRef" data-tier="advanced"><span class="fieldLabel">Specific version <span class="small">(advanced)</span></span><span class="fieldControl"><input id="toolkitGitRef" type="text" placeholder="latest"><span class="fieldHelp">Leave blank for the latest verified release. Enter a signed tag (e.g. v26.01.1) only to pin to a particular release. A release older than the one installed is refused unless a root operator has allowed rollback on this server.</span></span></label>
       </div>
       <div class="actions actionFooter"><button id="queueToolkitGitUpdate" class="primary">Update to latest (verified)</button></div>
       <div id="toolkitGitUpdateStatus" class="status">No update actions taken.</div>
@@ -10851,7 +10857,7 @@ async function queueToolkitGitUpdate(){
   const gitRef=($('#toolkitGitRef')?.value||'').trim();
   const target=gitRef||'latest';
   const label=gitRef?`version ${gitRef}`:'the latest verified release';
-  if(!await confirmModal(`Update EndpointOps to ${label} now?\n\nThe broker will verify the release signature, back up the current install, apply the update, and briefly restart the app. It will refuse a release older than the one installed. This can only be undone by restoring a backup.`)){setStatus('toolkitGitUpdateStatus','Update cancelled.','');return;}
+  if(!await confirmModal(`Update EndpointOps to ${label} now?\n\nThe broker will verify the release signature, back up the current install, apply the update, and briefly restart the app. It will refuse a release older than the one installed unless a root operator has allowed rollback on this server. This can only be undone by restoring a backup.`)){setStatus('toolkitGitUpdateStatus','Update cancelled.','');return;}
   let stepUpToken='';
   if(stepUpRequired()){
    stepUpToken=await getStepUpToken('toolkit-git-update','Confirm this update with your authenticator.\n\nEnter your current 6-digit code:');
@@ -24828,8 +24834,8 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       why:'Nothing has been scanned, so there are no advisories to list. This is not a clean result.',next:[{label:'Turn scanning on',act:'scanset:1'}]});
     var g=gaps(d);
     if(g.length)return empty({kind:'notrun',title:'No advisories found, but coverage is incomplete',
-      why:g.join(' ')+' Open advisories can exist for what was not checked, so this is not a clean result.',next:[SCANSET]});
-    return empty({kind:'good',title:'No open advisories',why:'Vulnerability scanning is on and none of the '+n+' enrolled endpoint'+(n===1?'':'s')+' has an advisory recorded against it.',next:[Object.assign({pri:false},SCANSET)]});
+      why:g.join(' ')+' Open advisories can exist for what was not checked, so this is not a clean result.',next:[SCANSET]})+(V.vcov&&V.vcov.runControls?V.vcov.runControls(d):'');
+    return empty({kind:'good',title:'No open advisories',why:'Vulnerability scanning is on and none of the '+n+' enrolled endpoint'+(n===1?'':'s')+' has an advisory recorded against it.',next:[Object.assign({pri:false},SCANSET)]})+(V.vcov&&V.vcov.runControls?V.vcov.runControls(d):'');
   };
   V.empty=empty;
 })();
@@ -33091,7 +33097,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
         +'<div class="acts"><button type="button" class="btn2 pri" data-act="sys:go">Update toolkit</button><button type="button" class="btn2" data-act="close:1">Cancel</button></div>';
       case 'git':return '<p class="sbLede">One click. Pulls the newest <b>signed</b> release, verifies its signature, backs up the current install, applies it, and restarts — and refuses anything older than what’s installed. No ZIP to build or upload.</p>'
         +'<p class="sbLede">The broker will verify the release signature, back up the current install, apply the update, and briefly restart the app. This can only be undone by restoring a backup.</p>'
-        +(atLeast('system','advanced')?'<div class="fgrid sbOne">'+fld('gu.ref','Specific version (advanced)',{ph:'latest',help:'Leave blank for the latest verified release. Enter a signed tag (e.g. v26.01.1) only to pin or deliberately roll back.'})+'</div>':'')
+        +(atLeast('system','advanced')?'<div class="fgrid sbOne">'+fld('gu.ref','Specific version (advanced)',{ph:'latest',help:'Leave blank for the latest verified release. Enter a signed tag (e.g. v26.01.1) only to pin to a particular release. A release older than the one installed is refused unless a root operator has allowed rollback on this server.'})+'</div>':'')
         +st(A.msg)+'<div class="acts"><button type="button" class="btn2 pri" data-act="sys:go">Update to latest (verified)</button><button type="button" class="btn2" data-act="close:1">Cancel</button></div>';
       case 'os':return '<p class="sbLede">Runs the package-manager update path inside the LXC. This does not update the Proxmox host kernel.</p><p class="sbLede">Queue an OS/package update inside this LXC? You will be asked to type <b>UPDATE_SYSTEM</b> to confirm'+(stepUpNeeded()?' and to enter your authenticator code':'')+'.</p>'
         +st(A.msg)+'<div class="acts"><button type="button" class="btn2 pri" data-act="sys:go">Queue OS/kernel update</button><button type="button" class="btn2" data-act="close:1">Cancel</button></div>';
@@ -34606,7 +34612,9 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     if(f.pending)return plural(f.pending,'product is','products are')+' still being identified';
     return '';
   }
-  V.vcov={panel:panel,figures:figures,tone:tone,line:line,auto:auto,cardSub:cardSub,oosText:OOS};
+  /* The run controls for the no-advisories page, which shows an empty state instead of the full panel. */
+  function runControls(d){return '<section class="vcov" data-vcov="runs" aria-label="Scan controls">'+runBlock(d)+kevLine(d)+'</section>'+(poll(d)||'');}
+  V.vcov={runControls:runControls,panel:panel,figures:figures,tone:tone,line:line,auto:auto,cardSub:cardSub,oosText:OOS};
 })();
 
 (function(){

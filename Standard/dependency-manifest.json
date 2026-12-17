@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": "26.12.14",
+  "SchemaVersion": "26.12.15",
   "Windows": {
     "Required": [
       "PowerShell 5.1 or later",
@@ -9,7 +9,7 @@
     "Optional": [
       "Windows Package Manager / winget for application updates (self-healed automatically when WinGetPrereq/WinGetCache is enabled; still optional otherwise)"
     ],
-    "Version": "26.12.14"
+    "Version": "26.12.15"
   },
   "Linux": {
     "Required": [
@@ -24,13 +24,13 @@
       "zenity/kdialog/tkinter for graphical user prompt display",
       "python3-gi, gir1.2-appindicator3-0.1 (or ayatana-appindicator3) for the tray companion"
     ],
-    "Version": "26.12.14"
+    "Version": "26.12.15"
   },
   "Notes": "EndpointOps Standard Agent package version 26.10.10. As of this build the server, Core/Dashboard, and all Standard agents (Windows, Linux, macOS) share one version number so build drift between components is no longer possible.",
-  "AgentPackageVersion": "26.12.14",
-  "ConfiguratorPackageVersionBundledWith": "26.12.14",
+  "AgentPackageVersion": "26.12.15",
+  "ConfiguratorPackageVersionBundledWith": "26.12.15",
   "macOS": {
-    "Version": "26.12.14",
+    "Version": "26.12.15",
     "Agent": "Standard/macos/endpointops-standard-agent.py",
     "Installer": "Standard/macos/install-endpointops-standard-agent.sh",
     "Dependencies": [
@@ -44,5 +44,5 @@
     "InstallRoot": "/Library/Application Support/EndpointOpsStandard",
     "LaunchDaemon": "com.endpointops.standard.agent"
   },
-  "PackageVersion": "26.12.14"
+  "PackageVersion": "26.12.15"
 }

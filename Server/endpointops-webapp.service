@@ -10,6 +10,11 @@ Type=simple
 User=endpointops
 Group=endpointops
 ExecStartPre=+/usr/local/sbin/endpointops-resolve-bind-ip /etc/endpointops/EndpointOps.config.json
+# Root-run (the + prefix) at every service start: asks systemd to run the maintenance broker once. The broker adds any privileged
+# operation a newer release introduced to the root-owned allowlist (additive, idempotent) before it looks at the queue, so a server
+# upgraded by an older updater has the full list without the web account needing any right to start units. The leading - ignores a
+# failure and --no-block means the web app never waits for the broker.
+ExecStartPre=+-/usr/bin/systemctl --no-block start endpointops-dependency-update.service
 ExecStart=/usr/bin/python3 /opt/endpointops-app/Server/EndpointOpsServer.py --config /etc/endpointops/EndpointOps.config.json
 Restart=on-failure
 RestartSec=10

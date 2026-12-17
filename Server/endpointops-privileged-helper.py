@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VERSION = "26.12.14"
+VERSION = "26.12.15"
 DEPENDENCY_PACKAGES = ["python3", "python3-pip", "unzip", "rsync", "curl", "ca-certificates", "python3-cryptography", "git", "gnupg"]
 # sqlcipher3-binary ships as a self-contained PyPI wheel because no native package provides a consistent SQLCipher binding; it is reconciled here so it survives dependency-update runs.
 # `cvss` (vulnerability severity parsing) is a soft dependency: labels degrade to "Unknown" if it is missing.
@@ -1856,7 +1856,7 @@ def run_toolkit_git_update(update_command: str, timeout: int, install_paths: Opt
     cmd = [update_command or "/usr/local/sbin/endpointops-toolkit-update", "--git-ref", ref]
     log_dir = Path(str((install_paths or {}).get("LOG_DIR") or DEFAULT_LOG_DIR)).expanduser()
     toolkit_log = log_dir / "toolkit-update.log"
-    append_json_log(toolkit_log, {"Operation": "toolkit-git-update-broker", "Event": "start", "GitRemoteUrl": remote_url, "GitRef": ref, "Command": cmd[0], "TimeoutSeconds": timeout, "RequireSignedGitTag": require_signed_tag})
+    append_json_log(toolkit_log, {"Operation": "toolkit-git-update-broker", "Event": "start", "GitRemoteUrl": remote_url, "GitRef": ref, "Command": cmd[0], "TimeoutSeconds": timeout, "RequireSignedGitTag": require_signed_tag, "RollbackPermitted": allow_rollback})
     env = os.environ.copy()
     for key in ("APP_ROOT", "CONFIG_DIR", "DATA_DIR", "LOG_DIR"):
         value = str((install_paths or {}).get(key) or "").strip()

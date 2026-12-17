@@ -469,6 +469,7 @@ Type=simple
 User=endpointops
 Group=endpointops
 ExecStartPre=+/usr/local/sbin/endpointops-resolve-bind-ip ${config_dir}/EndpointOps.config.json
+ExecStartPre=+-/usr/bin/systemctl --no-block start endpointops-dependency-update.service
 ExecStart=/usr/bin/python3 ${app_root}/Server/EndpointOpsServer.py --config ${config_dir}/EndpointOps.config.json
 Restart=on-failure
 RestartSec=10

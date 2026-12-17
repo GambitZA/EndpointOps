@@ -1,11 +1,11 @@
 {
   "ArtifactType": "tray-companion",
   "Canonicalization": "json-sort-keys-no-whitespace-v1",
-  "CreatedAt": "2026-12-16T22:58:00+02:00",
+  "CreatedAt": "2026-12-17T10:06:22+02:00",
   "FileName": "endpointops-tray-companion.py",
   "KeyId": "endpointops-agent-signing-v1",
   "Platform": "linux",
-  "Sha256": "d2299f67eba023f73c30a708ee115a729e64b7175b8acabb632d4ebbbf2dc11d",
+  "Sha256": "96c66834244daef4a5fc6b4cc0d433b232f3813f984ee9a29b7cd17e80e1df7f",
   "SignatureAlgorithm": "rsa-pkcs1v15-sha256",
-  "Version": "26.12.14"
+  "Version": "26.12.15"
 }

@@ -479,11 +479,11 @@ endpointops-toolkit-update --zip /root/EndpointOpsPlatform_vNEW.zip --sha256 <sh
 
 ### Toolkit update fails with "refusing a rollback/downgrade"
 
-**Cause.** The signed toolkit ZIP is older than the installed version in `/opt/endpointops-app/EndpointOps.manifest.json`. This is deliberate. It is not a signature or connection problem.
+**Cause.** The release you applied (a ZIP, or a specific version you named) is older than the installed version in `/opt/endpointops-app/EndpointOps.manifest.json`. This is deliberate. It is not a signature or connection problem.
 
 **Fix.**
 1. Check that you are deploying the version you intend.
-2. To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older ZIP, then set it back to `false` straight away.
+2. To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older release, then set it back to `false` straight away.
 
 ### Toolkit update is queued but the version does not change
 

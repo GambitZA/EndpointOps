@@ -2,11 +2,13 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
-## v26.12.14 - One layout, hands-off vulnerability matching and safer agent updates
+## v26.12.15 - One layout, hands-off vulnerability matching and safer agent updates
 
 *12 December 2026*
 
 **Update failures are visible where you look.** Opening an endpoint from the inventory now shows when its last agent update did not apply, with the cause and the next step, instead of reporting it as healthy. In the staged rollout dialog a ring is marked passed only when every endpoint in it updated; otherwise it shows how many failed or have not updated, and what to do. Duplicate tags are shown once, waiting-for-approval ages read "just now" or "2 minutes ago", the enrollment-token warning says what to do about tokens that expire within 24 hours, and the server-health band clears a paused-rollout line as soon as the rollout is resumed or halted.
+
+**Run scan now on a new server.** When no advisories are recorded yet and coverage is incomplete, for example on a server that has not downloaded its security catalogues, the Vulnerabilities page now offers Run scan now and Refresh KEV now. Before, the page named the problem but offered only Scanner settings.
 
 **One layout.** The Bridge layout is now the only layout. The Default and Dead Reckoning looks and the layout picker are gone; **Appearance** keeps the light and dark choice. The page no longer flashes the old layout, a placeholder version number or the wrong deployment mode when you refresh: it remembers the last mode, version and pages for each server and draws those first, shows grey placeholders on a first visit and fills them in without the page moving, and if the server cannot be reached it says so and offers Retry. The sign-in page uses the same look.
 
@@ -33,6 +35,10 @@ What changed in each release, newest first. Earlier releases are not listed.
 - Starting a rollout while one is running, or with a version the server cannot offer, is refused.
 
 **Updates keep your allowlist.** Toolkit updates now add any new operations to the privileged helper's allowlist without changing entries you have tightened, so a server upgraded in place no longer needs a manual edit. The first time the Core starts after such an upgrade it also asks the maintenance broker to add them, so no step on the server is needed.
+
+**Updates keep your allowlist the first time too.** On a server upgraded from the previous release, the allowlist is now completed as soon as the web service starts after the update, so Run scan now and the other new actions work straight away instead of being refused until some other maintenance action happened to run. The web service itself still has no right to start maintenance; the service definition asks for it as root.
+
+**Older releases are refused when you name them, too.** Updating to a specific older version, or applying an older ZIP, is now refused with a plain message when downgrades are not allowed on the server, the same as the latest-release update already did. Re-applying the installed version still works. If you do allow a rollback on purpose, each one is recorded as a warning in the toolkit update log.
 
 **Dependency update runs again.** Starting a dependency update from the Core was refused with "Operation field is missing or blank". It is queued correctly now. A request skipped because a maintenance run finished a few minutes earlier is no longer reported as a failed run; the status page says it was skipped for the cooldown and when to ask again.
 

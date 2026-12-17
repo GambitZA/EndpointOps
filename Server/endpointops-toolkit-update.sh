@@ -218,6 +218,48 @@ trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 fatal() { STATUS_FAILURE_RECORDED="1"; log_line "ERROR" "$*"; write_status "failed" "$*"; exit 1; }
 info() { log_line "INFO" "$*"; }
 
+# --- version floor ---------------------------------------------------------
+# The toolkit never moves to a release older than the one installed unless the root-owned trust file says
+# AllowToolkitVersionRollback=true. Applied to every source (--zip, --url, --git-ref latest and an explicit --git-ref) once the
+# candidate's own manifest version is known, so a tag name cannot stand in for the version it contains. Re-applying the installed
+# version is not a downgrade and stays allowed.
+version_is_older() {
+  # True when $1 is strictly older than $2 (dotted numeric versions).
+  [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$1" ]]
+}
+
+rollback_permitted() {
+  # The broker passes GIT_ALLOW_ROLLBACK from the same trust file; a direct run has no such variable, so read the file here.
+  # A trust file that is missing, unreadable, not root-owned or writable by anyone else counts as "not permitted".
+  if [[ -n "${GIT_ALLOW_ROLLBACK:-}" ]]; then [[ "$GIT_ALLOW_ROLLBACK" == "1" ]]; return; fi
+  python3 - "${TOOLKIT_TRUST_FILE:-/etc/endpointops-privileged/toolkit-update-trust.json}" <<'PYROLLBACK' 2>/dev/null
+import json, os, sys
+path = sys.argv[1]
+try:
+    if not os.path.isfile(path) or os.path.islink(path):
+        sys.exit(1)
+    st = os.stat(path)
+    if st.st_uid != 0 or (st.st_mode & 0o022):
+        sys.exit(1)
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    sys.exit(0 if isinstance(data, dict) and data.get("AllowToolkitVersionRollback") is True else 1)
+except Exception:
+    sys.exit(1)
+PYROLLBACK
+}
+
+enforce_version_floor() {
+  local old="${1#v}" new="${2#v}" numeric='^[0-9]+(\.[0-9]+)*$'
+  [[ "$old" =~ $numeric ]] || return 0
+  if [[ "$new" =~ $numeric ]] && ! version_is_older "$new" "$old"; then return 0; fi
+  if rollback_permitted; then
+    log_line "WARNING" "AUDIT: ROLLBACK PERMITTED. Installing toolkit version ${new} over newer installed version ${old} because AllowToolkitVersionRollback=true in the root-owned toolkit trust file."
+    return 0
+  fi
+  fatal "Refusing to install toolkit version ${new}: it is older than the installed version ${old}, and downgrades are not permitted on this server. Nothing was changed. To install an older release on purpose, a root operator sets AllowToolkitVersionRollback to true in /etc/endpointops-privileged/toolkit-update-trust.json and runs the update again."
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --zip) ZIP_PATH="${2:-}"; shift 2 ;;
@@ -504,6 +546,8 @@ except Exception:
 PYOLD
 )"
 fi
+
+enforce_version_floor "$OLD_VERSION" "$NEW_VERSION"
 
 PRESERVE_FILE="$TMP_DIR/preserved-runtime-config.json"
 if [[ -f "$CONFIG_DIR/EndpointOps.config.json" ]]; then

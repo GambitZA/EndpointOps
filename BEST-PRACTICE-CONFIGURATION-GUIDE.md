@@ -108,13 +108,13 @@ Toolkit update packages and Standard agent self-updates need a manifest signed o
 - **File checks.** `RequiredFilesSync.RequireSha256` defaults to `true`. Leave it on.
 - **Compliance CSVs.** For Enterprise mode, `RequireSignedComplianceCsv` puts `ComplianceSoftware.csv`, `UninstallList.csv` and `Exclusions.csv` under the same certificate signing as `config.json` and `RequiredFiles.json`. Turn it on if the network share that holds them is not tightly access-controlled.
 
-### Toolkit ZIP updates refuse a downgrade
+### Toolkit updates refuse a downgrade
 
-The server reads the installed `Version` from `EndpointOps.manifest.json` in the application folder and refuses a ZIP that is older.
+The server reads the installed `Version` from `EndpointOps.manifest.json` in the application folder and refuses a release that is older, whether it arrives as a ZIP, as the latest release or as a specific version you name.
 
 - Forward updates and re-applying the same version work as usual.
 - A fresh install with no manifest is not checked.
-- To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older ZIP, then set it back to `false` straight away. Nothing alerts you if it stays on.
+- To roll back on purpose, set `AllowToolkitVersionRollback: true` in the root-only `toolkit-update-trust.json`, apply the older release, then set it back to `false` straight away. While it is on, each downgrade is recorded as a warning in the toolkit update log, and nothing else alerts you if it stays on.
 
 ### Root-approval files authorize one operation
 

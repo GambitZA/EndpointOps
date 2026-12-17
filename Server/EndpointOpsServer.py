@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.14"
+VERSION = "26.12.15"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -2244,7 +2244,9 @@ def nudge_broker_for_stale_allowlist(config: Dict[str, Any], paths: Dict[str, Pa
     This process cannot write that file, but the root broker can: it adds the missing operations (additively, never
     loosening an entry) at the start of every run. So when the list is stale, ask systemd for one broker pass now,
     instead of leaving the first queued action to be refused until an administrator runs a script by hand.
-    Best effort and silent when the list is current; returns what it did, for the log and the tests."""
+    The web service unit also asks systemd, as root and before this process starts, to run the broker once (ExecStartPre=+ in
+    endpointops-webapp.service); this is the second line of defence for a service started some other way. It never claims success
+    it did not get. Best effort and silent when the list is current; returns what it did, for the log and the tests."""
     try:
         security = privileged_queue_security_settings(config, paths)
         allowlist_file = security["allowlist_file"]
@@ -2260,8 +2262,14 @@ def nudge_broker_for_stale_allowlist(config: Dict[str, Any], paths: Dict[str, Pa
         if not shutil.which("systemctl"):
             return "stale-no-systemctl"
         proc = subprocess.run(["systemctl", "start", "endpointops-dependency-update.service"], text=True, capture_output=True, timeout=30)
-        result = "stale-broker-started" if proc.returncode == 0 else f"stale-broker-start-failed:{proc.returncode}"
-        log(paths, f"The privileged operation allowlist lacks {', '.join(missing)}; asked the maintenance broker to add them ({result}).", "WARNING" if proc.returncode else "INFO")
+        if proc.returncode == 0:
+            log(paths, f"The privileged operation allowlist lacks {', '.join(missing)}; asked the maintenance broker to add them (stale-broker-started).")
+            return "stale-broker-started"
+        reason = " ".join((proc.stderr or proc.stdout or "").split())[:200] or "no reason given"
+        result = f"stale-broker-start-failed:{proc.returncode}"
+        log(paths, (f"The privileged operation allowlist lacks {', '.join(missing)}, and this service account is not allowed to start the maintenance broker "
+                    f"({reason}). Nothing was added. The list is completed the next time the web service starts under its current unit file, "
+                    "or immediately if a root operator runs: sudo bash /opt/endpointops-app/Server/merge-operation-allowlist.sh"), "WARNING")
         return result
     except Exception as exc:
         return f"error:{exc}"[:200]
