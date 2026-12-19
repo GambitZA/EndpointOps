@@ -1,0 +1,13 @@
+[Unit]
+Description=Record EndpointOps host and fleet metrics every minute
+
+[Timer]
+# Every minute, whether or not anyone has a page open. AccuracySec keeps systemd from batching the run up to a minute late, and
+# Persistent is off on purpose: time the Core was down stays a gap in the history rather than being back-filled.
+OnCalendar=minutely
+AccuracySec=1s
+Persistent=false
+Unit=endpointops-metrics-sample.service
+
+[Install]
+WantedBy=timers.target

@@ -2,6 +2,24 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+<<<<<<< HEAD
+## v26.12.18 - A consistent Bridge layout and recorded history for the graphs
+
+*18 December 2026*
+
+**The same layout on every page.** Pages with several sections now share one pattern: a column of status tiles on the left acts as that page's menu, and the selected tile fills the rest of the page. The worst state is selected first. Needs attention, Core status, Deploy agents, Policies, Vulnerabilities, Compliance, Reports, Cache & proxy nodes and WinGet and scheduled task all work this way. Anything you can click for detail opens a dialog, and dialogs come in two standard sizes, small and large. On narrow windows the tiles wrap into a grid instead of running off the page.
+
+**A calmer main menu.** The menu groups pages under Operate, Manage, Infrastructure and Records, with Settings and Help at the bottom. It still opens over the page without resizing it. **Cache & proxy nodes** has its own entry under Infrastructure, with a fixed row of status figures that keeps its size whichever tile is selected.
+
+**Settings and Help in one place each.** Settings is a single page with a section list on the left and Save at the top right of the section. Help is a document list with a reader beside it, and About is one of its sections.
+
+**Endpoint details in a large dialog.** Opening an endpoint shows its sections in a list on the left and one section at a time on the right, with package names shown as readable text.
+
+**Vulnerability counts agree.** The Overview, the Vulnerabilities page and the endpoint dialog now count the same thing: distinct advisories. Reading findings also takes in up to 10,000 rows from the server.
+
+**Graphs start with history.** The Core records its own CPU, memory, disk, network and fleet figures every minute, whether or not a page is open. Core status has a graph range (Live, 1 hour, 24 hours, 7 days, 30 days) and says where the recorded history begins. **Graph history retention (days)** in Settings sets how long it is kept; the default is 90 and 0 keeps it indefinitely.
+>>>>>>> 6bc30442 (Bridge layout system: tile-menu pages, two dialog sizes, grouped menu, recorded metric history)
+
 ## v26.12.17 - Set up recovery-key escrow without a command line
 
 *17 December 2026*
@@ -9,7 +27,7 @@ What changed in each release, newest first. Earlier releases are not listed.
 **Recovery-key escrow has a setup wizard.** The Conform Signer now has a **Recovery-key escrow** button that creates the escrow key pair for you, so turning escrow on no longer needs a command from a separate guide. It asks for the passphrase in its own window, makes the public key and the passphrase-wrapped private key, shows the fingerprint to compare with your Core, and will not continue until you have made a verified second copy of the wrapped key away from the Core. Its last screen prints the exact commands that put both files on your Core. It never overwrites an existing key pair, and it works without a policy-signing key: start the Signer with `--escrow` to open only the wizard.
 
 **The escrow checklist points at it.** On **Recovery keys**, **Set up escrow** now sends you to the wizard and tells you where to get the Signer, instead of pointing at a key-custody document.
-
+=======
 ## v26.12.16 - One layout, hands-off vulnerability matching and safer agent updates
 
 *12 December 2026*

@@ -176,6 +176,38 @@ SCHEMA_STATEMENTS = [
         open_cases INTEGER
     )
     """,
+    # Host and fleet figures recorded by the metrics sampler (endpointops-metrics-sample.timer), one row per sample, ts in UTC
+    # epoch seconds. Every figure is nullable: a figure that could not be read is NULL, never 0, and a minute nobody sampled has no
+    # row. Raw rows are rolled into metric_samples_hourly (averages) before they age out; see endpointops_metrichistory.py.
+    """
+    CREATE TABLE IF NOT EXISTS metric_samples (
+        ts INTEGER PRIMARY KEY,
+        cpu_percent REAL,
+        memory_percent REAL,
+        disk_percent REAL,
+        net_rx_bytes_per_s REAL,
+        net_tx_bytes_per_s REAL,
+        conformance_percent REAL,
+        open_vulnerabilities REAL,
+        endpoints_reporting REAL,
+        endpoints_total REAL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS metric_samples_hourly (
+        ts INTEGER PRIMARY KEY,
+        samples INTEGER NOT NULL DEFAULT 0,
+        cpu_percent REAL,
+        memory_percent REAL,
+        disk_percent REAL,
+        net_rx_bytes_per_s REAL,
+        net_tx_bytes_per_s REAL,
+        conformance_percent REAL,
+        open_vulnerabilities REAL,
+        endpoints_reporting REAL,
+        endpoints_total REAL
+    )
+    """,
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_vuln_history_run ON vulnerability_history(scan_run_id)",
     "CREATE INDEX IF NOT EXISTS idx_vuln_history_captured ON vulnerability_history(captured_at)",
     # Granular sibling of vulnerability_history: one row per (scan_run_id, endpoint_identity, vuln_id), so trend widgets can filter by severity/score/endpoint.
@@ -4454,3 +4486,71 @@ def mark_discovered_app_candidate_rejected(paths: Dict[str, Path], candidate_id:
             (now_iso(), str(reviewed_by or ""), int(candidate_id)),
         )
         return True
+
+
+METRIC_COLUMNS = ("cpu_percent", "memory_percent", "disk_percent", "net_rx_bytes_per_s", "net_tx_bytes_per_s",
+                  "conformance_percent", "open_vulnerabilities", "endpoints_reporting", "endpoints_total")
+
+
+def count_vulnerability_findings(paths: Dict[str, Path]) -> int:
+    with get_connection(paths) as conn:
+        return int(conn.execute("SELECT COUNT(*) AS n FROM vulnerability_findings").fetchone()["n"])
+
+
+def record_metric_sample(paths: Dict[str, Path], ts: int, values: Dict[str, Any]) -> bool:
+    """Stores one sample. The first sample for a given second wins. Unknown keys are ignored and a missing or non-numeric
+    figure is stored as NULL."""
+    row = []
+    for col in METRIC_COLUMNS:
+        v = values.get(col)
+        row.append(float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None)
+    with get_connection(paths) as conn:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO metric_samples (ts, " + ", ".join(METRIC_COLUMNS) + ") VALUES (?" + ", ?" * len(METRIC_COLUMNS) + ")",
+            [int(ts)] + row)
+        conn.commit()
+        return (cur.rowcount or 0) == 1
+
+
+def rollup_metric_samples(paths: Dict[str, Path], now_ts: int) -> int:
+    """Averages every completed hour of raw samples that has no hourly row yet into metric_samples_hourly. The current hour is
+    left alone so it is never rolled up part-way. Returns the number of hours written."""
+    current_hour = (int(now_ts) // 3600) * 3600
+    avgs = ", ".join("AVG(%s)" % c for c in METRIC_COLUMNS)
+    with get_connection(paths) as conn:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO metric_samples_hourly (ts, samples, " + ", ".join(METRIC_COLUMNS) + ") "
+            "SELECT (ts / 3600) * 3600 AS h, COUNT(*), " + avgs + " FROM metric_samples WHERE ts < ? GROUP BY h",
+            (current_hour,))
+        conn.commit()
+        return cur.rowcount or 0
+
+
+def prune_metric_samples(paths: Dict[str, Path], now_ts: int, retention_days: int, raw_keep_hours: int = 48) -> Dict[str, int]:
+    """Drops raw samples older than raw_keep_hours (only ones already rolled up) and hourly rows older than retention_days.
+    retention_days <= 0 keeps the hourly rows indefinitely. Raw samples are never kept longer than the retention."""
+    raw_seconds = int(raw_keep_hours) * 3600
+    if retention_days and int(retention_days) > 0:
+        raw_seconds = min(raw_seconds, int(retention_days) * 86400)
+    raw_cut = int(now_ts) - raw_seconds
+    with get_connection(paths) as conn:
+        raw = conn.execute(
+            "DELETE FROM metric_samples WHERE ts < ? AND ((ts / 3600) * 3600) IN (SELECT ts FROM metric_samples_hourly)",
+            (raw_cut,)).rowcount or 0
+        hourly = 0
+        if retention_days and int(retention_days) > 0:
+            hourly = conn.execute("DELETE FROM metric_samples_hourly WHERE ts < ?", (int(now_ts) - int(retention_days) * 86400,)).rowcount or 0
+        conn.commit()
+    return {"raw": raw, "hourly": hourly}
+
+
+def query_metric_samples(paths: Dict[str, Path], start_ts: int) -> Dict[str, Any]:
+    """Raw rows and hourly rows from start_ts on (oldest first, as dicts) plus the earliest timestamp held in either table."""
+    cols = ", ".join(METRIC_COLUMNS)
+    with get_connection(paths) as conn:
+        raw = [dict(r) for r in conn.execute("SELECT ts, " + cols + " FROM metric_samples WHERE ts >= ? ORDER BY ts", (int(start_ts),)).fetchall()]
+        hourly = [dict(r) for r in conn.execute("SELECT ts, " + cols + " FROM metric_samples_hourly WHERE ts + 3600 > ? ORDER BY ts", (int(start_ts),)).fetchall()]
+        e1 = conn.execute("SELECT MIN(ts) AS t FROM metric_samples").fetchone()["t"]
+        e2 = conn.execute("SELECT MIN(ts) AS t FROM metric_samples_hourly").fetchone()["t"]
+    earliest = min(t for t in (e1, e2) if t is not None) if (e1 is not None or e2 is not None) else None
+    return {"raw": raw, "hourly": hourly, "earliest": earliest}

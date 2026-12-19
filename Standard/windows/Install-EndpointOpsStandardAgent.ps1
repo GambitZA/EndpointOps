@@ -396,7 +396,7 @@ $config = [ordered]@{
     TelemetryIntervalMinutes = $telemetryMinutes
     AutoUpdate = $autoUpdate
     SoftwareInventory = @{ Enabled=$false; MaxItems=2000; IncludePublisher=$true }
-    AgentPackageVersion = '26.12.17'
+    AgentPackageVersion = '26.12.18'
     ServiceChecks = @{ Enabled = $false; FailWhenMissing = $true; FailWhenNotRunning = $true; Checks = @() }
     RequireSignedAgentUpdates = [bool](Get-AgentInstallConfigValue -Name 'RequireSignedAgentUpdates' -Default $true)
     RequireInstalledArtifactSignature = [bool](Get-AgentInstallConfigValue -Name 'RequireInstalledArtifactSignature' -Default $false)
@@ -501,8 +501,8 @@ else { Write-Host "Installed EndpointOps Standard Agent to $InstallRoot" }
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDTluX28ufKrYfC
-# bY/tleX/EsBlbiI4Qvl1t6fd/pJ+EKCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAUr5igtl1OzrTD
+# GwsPXmqd3ewKbKBDGbIEWwUktBs/CqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -522,12 +522,12 @@ else { Write-Host "Installed EndpointOps Standard Agent to $InstallRoot" }
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIIlR
-# LtGYZ39WMVE2DYyC0DfxUVCBzWFSViqLRjAJRQutMA0GCSqGSIb3DQEBAQUABIIB
-# AAvqUZr1T8n+creauBQat2JwzlJ6S11T+znJJCgJ7xCIo0lgz3KH65UpMPwjJuf+
-# 3YxpaZctnngjEa9BCB3fssMxm+Z/Bib5zPS5RI9H1ZQQuF6Ej2dqyaA5zZlYJJ1m
-# lUGG5ts8c++1VxEXhHyDuy2KyLjgeEsa1btERh5xBJjK1oKBp2c9knFT796ATSeb
-# MRUhuHuAaExTnRkAhjm3mMrnwW91YjXPApxBJu29339h0lMGozWe5EzlnWGUXFKH
-# aqFjQ7rdewVSqwmL5MDfm1W22/CNow51mI3MbOR5StJuF8Ta91/im9HfnwXc5t/t
-# ymI3EakHyDs2KxiZmSe93t8=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIA5D
+# 6tDv/7l3ABB2s/q1khpOn3qnfrR8Yy2qYTyV4mHGMA0GCSqGSIb3DQEBAQUABIIB
+# AAyaF8Z1IH0+B3HY66dnf+36AxUFCR8QBUNNapyFbsJBVxGgdG8uKr3WZzLV6VuN
+# 5wpsg4ICDagouXzH55G7O5wz6g2PbCoI0zKtCyy6vE68bXsfQo6PSuCUsWlvOTf0
+# vWrM5RoPV/VEEWjiV/vC2t7BNoZsSMWP9GocVufDIhvq5jAlrpjpJomVmtbD5mj7
+# B/U0bJVo+JgLKCBwzSMy/H21PVEf+ydStkptjeOltxgmt4BxNO1VamS33wgIx6Vv
+# atY18KqVzF1XW/WnFCtuzALYqbA0jXZPT0B7XV1M4mQ+1SwwSvm29trplymWDf9B
+# oYs+MOcrDiaZOuyDbWcGY6I=
 # SIG # End signature block

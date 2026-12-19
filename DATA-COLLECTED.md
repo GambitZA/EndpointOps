@@ -109,6 +109,7 @@ Linux/macOS `0600` + a privileged key file).
 - `EndpointReportKeepLatest` (default 10) -- always kept per endpoint regardless of age.
 - `AuditLogMaxBytes` (default 50 MB) -- audit/web logs are trimmed to their most recent lines above this.
 - `VulnerabilityHistoryRetentionDays` (default 180) -- age cap on daily vulnerability-scan history snapshots (Dashboard Graphs tab trend data); `0` keeps everything.
+- `MetricsHistoryRetentionDays` (default 90) -- how long the minute-level host and fleet figures behind the Overview and Core status graphs are kept; `0` keeps the hourly rows indefinitely.
 
 Enforcement: old reports are pruned opportunistically on **every check-in**, logs
 are capped inline at the write path, and `endpointops-retention.timer` runs a

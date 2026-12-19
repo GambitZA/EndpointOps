@@ -866,6 +866,12 @@ fi
 if [[ -f "$APP_ROOT/Server/endpointops-scheduled-backup.timer" ]]; then
   install -m 0644 "$APP_ROOT/Server/endpointops-scheduled-backup.timer" /etc/systemd/system/endpointops-scheduled-backup.timer
 fi
+if [[ -f "$APP_ROOT/Server/endpointops-metrics-sample.service" ]]; then
+  install -m 0644 "$APP_ROOT/Server/endpointops-metrics-sample.service" /etc/systemd/system/endpointops-metrics-sample.service
+fi
+if [[ -f "$APP_ROOT/Server/endpointops-metrics-sample.timer" ]]; then
+  install -m 0644 "$APP_ROOT/Server/endpointops-metrics-sample.timer" /etc/systemd/system/endpointops-metrics-sample.timer
+fi
 if [[ -f "$APP_ROOT/Server/endpointops-vulnerability-scan.service" ]]; then
   install -m 0644 "$APP_ROOT/Server/endpointops-vulnerability-scan.service" /etc/systemd/system/endpointops-vulnerability-scan.service
 fi
@@ -1084,6 +1090,9 @@ if [[ -f /etc/systemd/system/endpointops-vuln-kb-sync.timer ]]; then
 fi
 # The scan timer is always enabled too: the scan is a no-op while every VulnerabilityScanning switch is off, and a server whose
 # switches were turned on after setup would otherwise never produce results.
+if [[ -f /etc/systemd/system/endpointops-metrics-sample.timer ]]; then
+  systemctl enable --now endpointops-metrics-sample.timer >/dev/null 2>&1 || true
+fi
 if [[ -f /etc/systemd/system/endpointops-vulnerability-scan.timer ]]; then
   systemctl enable --now endpointops-vulnerability-scan.timer >/dev/null 2>&1 || true
 fi

@@ -519,6 +519,8 @@ install -m 0644 "$APP_ROOT/Server/endpointops-packagecatalog-refresh.service" /e
 install -m 0644 "$APP_ROOT/Server/endpointops-packagecatalog-refresh.timer" /etc/systemd/system/endpointops-packagecatalog-refresh.timer
 install -m 0644 "$APP_ROOT/Server/endpointops-kev-refresh.service" /etc/systemd/system/endpointops-kev-refresh.service
 install -m 0644 "$APP_ROOT/Server/endpointops-kev-refresh.timer" /etc/systemd/system/endpointops-kev-refresh.timer
+install -m 0644 "$APP_ROOT/Server/endpointops-metrics-sample.service" /etc/systemd/system/endpointops-metrics-sample.service
+install -m 0644 "$APP_ROOT/Server/endpointops-metrics-sample.timer" /etc/systemd/system/endpointops-metrics-sample.timer
 systemctl daemon-reload
 systemctl enable --now endpointops-queue-signer.service
 systemctl enable endpointops-webapp.service
@@ -560,6 +562,7 @@ systemctl enable --now endpointops-packagecatalog-refresh.timer >/dev/null 2>&1 
 # Enabled by default: it only adds a flag and a sort order to findings the
 # vulnerability scanner already produces.
 systemctl enable --now endpointops-kev-refresh.timer >/dev/null 2>&1 || true
+systemctl enable --now endpointops-metrics-sample.timer >/dev/null 2>&1 || true
 
 echo "Installed EndpointOps web app to $APP_ROOT"
 echo "Service user: $SERVICE_USER"

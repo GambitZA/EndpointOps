@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.17"
+VERSION = "26.12.18"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -92,6 +92,7 @@ import endpointops_discovery
 import endpointops_selfcheck
 import endpointops_corestatus
 import endpointops_hostmetrics
+import endpointops_metrichistory
 import endpointops_rehearsal
 import endpointops_supportbundle
 import endpointops_fleet_reports
@@ -11016,6 +11017,52 @@ def run_core_status(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str,
     return endpointops_corestatus.build_core_status(selfcheck, diagnostics, events, "; ".join(read_errors)[:200])
 
 
+def run_metrics_sample(config: Dict[str, Any], paths: Dict[str, Path], window_seconds: float = 2.0,
+                       now_ts: Optional[int] = None, sleep: Any = time.sleep) -> Dict[str, Any]:
+    """Records one host and fleet sample. Runs from endpointops-metrics-sample.timer, so history is kept whether or not anyone has
+    the page open. CPU and network are rates, so the host is read twice, window_seconds apart. A figure that cannot be worked out
+    is stored as NULL; a failure to read the fleet never stops the host figures being recorded."""
+    HOST_SAMPLER.sample()
+    sleep(window_seconds)
+    values = endpointops_metrichistory.host_values(run_core_metrics(config, paths))
+    fleet_error = ""
+    try:
+        if standard_enabled(config):
+            status = build_standard_status(config, paths)
+            records = status.get("Endpoints") or []
+            truncated = "Endpoints" in (status.get("TruncatedLists") or [])
+        else:
+            records = collect_endpoint_records(config, paths)
+            truncated = False
+        counts = None if truncated else conformance_counts_from(records)
+        try:
+            vulns: Optional[int] = endpointops_datastore.count_vulnerability_findings(paths)
+        except Exception:
+            vulns = None
+        values.update(endpointops_metrichistory.fleet_values(counts, vulns))
+        if truncated:
+            fleet_error = "endpoint list larger than the status view can hold"
+    except Exception as exc:
+        fleet_error = f"{type(exc).__name__}: {exc}"[:200]
+    ts = int(time.time()) if now_ts is None else int(now_ts)
+    endpointops_datastore.record_metric_sample(paths, ts, values)
+    rolled = endpointops_datastore.rollup_metric_samples(paths, ts)
+    pruned = endpointops_datastore.prune_metric_samples(paths, ts, retention_settings(config)["metrics_history_retention_days"], endpointops_metrichistory.RAW_KEEP_HOURS)
+    return {"ok": True, "Ts": ts, "HoursRolledUp": rolled, "Pruned": pruned, "FleetError": fleet_error, "Values": values}
+
+
+def metrics_history_view(config: Dict[str, Any], paths: Dict[str, Path], range_key: str, scope: str, now_ts: Optional[int] = None) -> Dict[str, Any]:
+    mh = endpointops_metrichistory
+    now_ts = int(time.time()) if now_ts is None else int(now_ts)
+    span, step = mh.RANGES[range_key]
+    start = (now_ts // step) * step - (span // step - 1) * step
+    data = endpointops_datastore.query_metric_samples(paths, start)
+    out = mh.build_series(data, range_key, now_ts, scope, endpointops_datastore.METRIC_COLUMNS)
+    out["ok"] = True
+    out["RetentionDays"] = retention_settings(config)["metrics_history_retention_days"]
+    return out
+
+
 RESTORE_REHEARSAL_LOCK = threading.Lock()
 
 
@@ -18083,6 +18130,7 @@ def retention_settings(config: Dict[str, Any]) -> Dict[str, int]:
         "audit_log_max_bytes": clamp_int(r.get("AuditLogMaxBytes"), 52428800, 65536, 1073741824),
         "conformance_history_retention_days": clamp_int(r.get("ConformanceHistoryRetentionDays"), 180, 0, 3650),
         "vuln_history_retention_days": clamp_int(r.get("VulnerabilityHistoryRetentionDays"), 180, 0, 3650),
+        "metrics_history_retention_days": clamp_int(r.get("MetricsHistoryRetentionDays"), endpointops_metrichistory.DEFAULT_RETENTION_DAYS, 0, 3650),
     }
 
 
@@ -19219,6 +19267,19 @@ def make_handler(mode: str, config_path: Path):
                 if path == "/api/admin/core-metrics":
                     self._require_admin(user)
                     return self._json({"ok": True, **run_core_metrics(cfg, paths)})
+                if path == "/api/admin/metrics/history":
+                    # Read-only. Host figures are the Core-status data and need the same admin role as /api/admin/core-metrics;
+                    # fleet figures are the Overview's and need the roles of the status view they are worked out from.
+                    qs = parse_qs(parsed.query)
+                    range_key = (qs.get("range") or ["24h"])[0]
+                    scope = (qs.get("scope") or ["all"])[0]
+                    if range_key not in endpointops_metrichistory.RANGES or scope not in endpointops_metrichistory.SCOPES:
+                        return self._json({"ok": False, "error": "range must be one of 1h, 24h, 7d, 30d and scope one of host, fleet, all."}, 400)
+                    if scope == "fleet":
+                        self._require_any_role(user, ["operator", "deployer", "viewer"])
+                    else:
+                        self._require_admin(user)
+                    return self._json(metrics_history_view(cfg, paths, range_key, scope))
                 if path == "/api/admin/core-status":
                     self._require_admin(user)
                     return self._json({"ok": True, **run_core_status(cfg, paths)})
@@ -21765,6 +21826,7 @@ def main() -> int:
     ap.add_argument("--run-vulnerability-scan", action="store_true", help="OSV.dev-match every Linux endpoint's installed software and exit, instead of starting the web server. Intended for endpointops-vulnerability-scan.service/.timer.")
     ap.add_argument("--run-acme-renew", action="store_true", help="Obtain or renew the Let's Encrypt certificate over ACME HTTP-01 (only if due) and exit, instead of starting the web server. Intended for endpointops-acme-renew.service/.timer. Requires WebServer.TlsMode=letsencrypt with LetsEncrypt.Enabled=true, .Domains, and .AgreeTos=true. Serves the HTTP-01 challenge on :80, so the unit runs with CAP_NET_BIND_SERVICE.")
     ap.add_argument("--force-acme-renew", action="store_true", help="With --run-acme-renew, renew even if the current certificate is not yet inside its renewal window.")
+    ap.add_argument("--run-metrics-sample", action="store_true", help="Record one host and fleet sample into the metrics history and exit, instead of starting the web server. Intended for endpointops-metrics-sample.service/.timer (every minute).")
     ap.add_argument("--run-retention-maintenance", action="store_true", help="Sweep every endpoint report directory and the audit log against the configured Retention.* bounds and exit, instead of starting the web server. Intended for endpointops-retention.service/.timer. The hot path is already bounded by the opportunistic prune on each check-in; this is the periodic global sweep.")
     ap.add_argument("--run-conform-license-poll", action="store_true", help="Revalidate this deployment's EndpointOps Conform license against the Licensing Authority and exit, instead of starting the web server. Intended for endpointops-conform-license-poll.service/.timer, enabled by default in every deployment -- a no-op unless Conform.LicensingAuthority.LicenseId/ApiKeyFile are configured. Keeps conform_deployment_status()'s cached 'unlocked' flag from ever going stale without a human clicking Test Connection.")
     ap.add_argument("--run-conform-ticket-refresh", action="store_true", help="Batch-fetch fresh execution tickets from the Licensing Authority for every currently in-scope (policy, endpoint) pair and exit, instead of starting the web server. Intended for endpointops-conform-ticket-refresh.service/.timer, enabled by default in every deployment -- a no-op unless Conform.LicensingAuthority.LicenseId/ApiKeyFile are configured. One Licensing Authority call per active policy, never one per endpoint. This is what keeps handle_agent_reconcile's ExecutionTicketBase64 field populated without a live Licensing Authority call on every agent check-in.")
@@ -21840,6 +21902,10 @@ def main() -> int:
         result = discover_third_party_app_candidates(cfg, paths, config_path)
         log(paths, f"Third-party app discovery: scanned {result['scanned']}, recorded {result['recorded']}, auto-approved {result['auto_approved']}.")
         print(json.dumps(result, separators=(",", ":")))
+        return 0
+    if args.run_metrics_sample:
+        summary = run_metrics_sample(cfg, paths)
+        print(json.dumps({k: v for k, v in summary.items() if k != "Values"}, separators=(",", ":")))
         return 0
     if args.run_retention_maintenance:
         summary = run_retention_maintenance(cfg, paths)
