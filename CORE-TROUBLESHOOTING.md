@@ -811,6 +811,14 @@ If the script and config exist but the task is missing, read `tray-deployment-la
 3. The endpoint runs Windows and has at least one encrypted volume. An endpoint that cannot seal a recovery key does not collect one. There is no plain-text fallback.
 4. The endpoint has checked in since you turned escrow on.
 
+There is no public key to point at until you have made the escrow key pair. Open the Conform Signer, choose **Recovery-key escrow…** and follow the wizard (`HOW-TO-GUIDES.md`, "Create the escrow key pair").
+
+### The Signer's escrow wizard refuses a folder
+
+**Cause.** The folder already holds `endpointops-escrow.pub.pem` or `endpointops-escrow.key.json`. The wizard never overwrites an escrow key, because every recovery key already escrowed was sealed to that pair.
+
+**Fix.** If that pair is the one your Core uses, you do not need a new one: copy it to the Core as described in the how-to. If you truly want a new pair, choose a different folder, and know that endpoints must re-seal their recovery keys to it before the old private key can be retired. Never delete the old private key while records sealed to it remain.
+
 ### A reveal is refused
 
 **Cause.** A refusal is recorded in the audit log as a security event with its reason. Check the audit log first. A wrong passphrase, a request for a protector that does not exist and a missing escrow private key look the same from outside, on purpose.

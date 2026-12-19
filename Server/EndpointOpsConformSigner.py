@@ -49,8 +49,14 @@ registration command" screen. The same screen is reachable any time later
 from the main window, which is also how you re-key: generate a new key,
 paste the new registration command on the server, done.
 
+The window also opens the recovery-key escrow wizard (button at the bottom),
+which creates the BitLocker escrow key pair. That is an encryption key, not a
+signing key, and it needs no policy signing setup: start the program with
+--escrow to open only the wizard.
+
 Usage:
     python3 EndpointOpsConformSigner.py
+    python3 EndpointOpsConformSigner.py --escrow
 """
 from __future__ import annotations
 
@@ -79,6 +85,7 @@ else:
     APP_DIR = Path(__file__).resolve().parent
     sys.path.insert(0, str(APP_DIR))
 import endpointops_policy_signing as signing  # noqa: E402 -- reused verbatim, never reimplemented
+import endpointops_escrow_keygen as escrow_keygen  # noqa: E402
 try:
     import endpointops_script_library as script_library  # noqa: E402
 except ImportError:  # without it a policy that names a library script cannot be checked, so none is signed
@@ -929,6 +936,353 @@ def make_handler(app: "SignerApp"):
     return Handler
 
 
+class EscrowWizard:
+    """Step-by-step creation of the BitLocker recovery-key escrow keypair.
+
+    The passphrase is typed in this window and handed straight to
+    endpointops_escrow_keygen; it is never printed, logged or written. This is
+    an encryption key, not a signing key: nothing it makes is ever used to sign.
+    """
+
+    TITLES = (
+        "Recovery-key escrow",
+        "Where to save the keys",
+        "Choose the passphrase",
+        "Creating the keys",
+        "Fingerprint and second copy",
+        "Put the keys on your Core",
+    )
+
+    def __init__(self, parent: tk.Misc, on_close=None):
+        self.parent = parent
+        self.on_close = on_close
+        self.step = 0
+        self.folder_var = tk.StringVar(value=str(Path.home() / "Documents"))
+        self.pass_var = tk.StringVar()
+        self.confirm_var = tk.StringVar()
+        self.saved_var = tk.BooleanVar(value=False)
+        self.other_copy_var = tk.BooleanVar(value=False)
+        self.ssh_var = tk.StringVar()
+        self.data_dir_var = tk.StringVar(value=escrow_keygen.DEFAULT_CORE_DATA_DIR)
+        self.result: dict | None = None
+        self.second_copy: Path | None = None
+        self._job: dict | None = None
+        self._commands_box = None
+
+        self.win = tk.Toplevel(parent)
+        self.win.title("Recovery-key escrow")
+        self.win.configure(bg=P["bg"])
+        self.win.minsize(700, 0)
+        self.win.protocol("WM_DELETE_WINDOW", self._close)
+        self.win.bind("<Escape>", lambda _e: self._close())
+        style_titlebar(self.win)
+        self.head = tk.Frame(self.win, bg=P["bg"], padx=26, pady=(20))
+        self.head.pack(fill="x")
+        self.step_label = tk.Label(self.head, bg=P["bg"], fg=P["faint"], font=font(9, "bold"), anchor="w")
+        self.step_label.pack(anchor="w")
+        self.title_label = tk.Label(self.head, bg=P["bg"], fg=P["text"], font=font(16, "bold"), anchor="w")
+        self.title_label.pack(anchor="w")
+        tk.Frame(self.win, bg=P["line"], height=1).pack(fill="x")
+        self.body = tk.Frame(self.win, bg=P["bg"], padx=26, pady=18)
+        self.body.pack(fill="both", expand=True)
+        tk.Frame(self.win, bg=P["line"], height=1).pack(fill="x")
+        self.foot = tk.Frame(self.win, bg=P["bg"], padx=26, pady=14)
+        self.foot.pack(fill="x")
+        self._render()
+        center_window(self.win, parent if parent.winfo_viewable() else None)
+        self.win.lift()
+        self.win.focus_force()
+
+    # ---- frame ----------------------------------------------------------
+
+    def _close(self):
+        self.pass_var.set("")
+        self.confirm_var.set("")
+        if self._job is not None and not self._job.get("done"):
+            return
+        self.win.destroy()
+        if self.on_close:
+            self.on_close()
+
+    def _clear(self, frame: tk.Frame):
+        for w in frame.winfo_children():
+            w.destroy()
+
+    def _text(self, parent, text: str, tone: str = "muted", size: int = 10, pady=(0, 10)) -> tk.Label:
+        color = {"muted": P["muted"], "text": P["text"], "bad": P["bad"], "warn": P["warn"], "good": P["good"]}[tone]
+        label = tk.Label(parent, text=text, bg=P["bg"], fg=color, font=font(size), justify="left", anchor="w", wraplength=640)
+        label.pack(anchor="w", pady=pady)
+        return label
+
+    def _problem(self, text: str):
+        self.problem.config(text=text)
+
+    def _render(self):
+        self._clear(self.body)
+        self._clear(self.foot)
+        self.step_label.config(text=f"STEP {self.step + 1} OF {len(self.TITLES)}")
+        self.title_label.config(text=self.TITLES[self.step])
+        getattr(self, f"_step_{self.step}")()
+        self.win.update_idletasks()
+
+    def _buttons(self, next_text="Next", next_cmd=None, back=True, next_enabled=True, cancel=True):
+        if next_cmd is not None:
+            btn = make_button(self.foot, next_text, next_cmd, "primary")
+            btn.pack(side="right")
+            if not next_enabled:
+                btn.config(state="disabled")
+        if back and self.step > 0:
+            make_button(self.foot, "Back", self._back).pack(side="right", padx=(0, 8))
+        if cancel:
+            make_button(self.foot, "Cancel", self._close).pack(side="left")
+
+    def _back(self):
+        self.step -= 1
+        self._render()
+
+    def _go(self, step: int):
+        self.step = step
+        self._render()
+
+    def _copy(self, text: str, button: tk.Button | None = None):
+        self.win.clipboard_clear()
+        self.win.clipboard_append(text)
+        if button is not None:
+            button.config(text="Copied")
+            self.win.after(1500, lambda: button.winfo_exists() and button.config(text="Copy"))
+
+    # ---- steps ----------------------------------------------------------
+
+    def _step_0(self):
+        self._text(self.body, "Recovery-key escrow keeps a copy of every Windows endpoint's BitLocker recovery key on your Core, "
+                              "sealed so the Core alone cannot read it. This wizard makes the key pair that does the sealing.", "text")
+        self._text(self.body, "You will end up with two files:")
+        for line in (
+            "A public key (endpointops-escrow.pub.pem). Safe to copy anywhere. Your Core and every endpoint use it to seal recovery keys.",
+            "A wrapped private key (endpointops-escrow.key.json). It is locked with a passphrase you choose, and it is what opens a recovery key when you need one.",
+        ):
+            self._text(self.body, "•  " + line, pady=(0, 4))
+        self._text(self.body, "This is an encryption key, not a signing key. Nothing it makes is ever used to sign anything.", pady=(10, 10))
+        self._text(self.body, "Have ready", "text", 10, (4, 4))
+        for line in (
+            "Your password manager, open, to save the passphrase. There is no way to reset it; a lost passphrase means every escrowed recovery key is lost.",
+            "A USB drive or another machine for a second copy of the wrapped key. The disaster that makes you need a recovery key is the one most likely to take your Core with it.",
+        ):
+            self._text(self.body, "•  " + line, pady=(0, 4))
+        self._buttons("Start", lambda: self._go(1), back=False)
+
+    def _step_1(self):
+        self._text(self.body, "Choose a folder on this computer for the two files. You will copy them from here to your Core in the last step.")
+        make_heading(self.body, "Folder", P["bg"]).pack(anchor="w", pady=(4, 6))
+        row = tk.Frame(self.body, bg=P["bg"])
+        row.pack(fill="x")
+        make_entry(row, self.folder_var).pack(side="left", fill="x", expand=True, ipady=6)
+        make_button(row, "Choose…", self._choose_folder).pack(side="left", padx=(8, 0))
+        self.problem = tk.Label(self.body, text="", bg=P["bg"], fg=P["warn"], font=font(10), justify="left", anchor="w", wraplength=640)
+        self.problem.pack(anchor="w", pady=(10, 0))
+        self.folder_var.trace_add("write", lambda *_: self._check_folder())
+        self._check_folder()
+        self._buttons("Next", self._folder_next)
+
+    def _choose_folder(self):
+        chosen = filedialog.askdirectory(parent=self.win, title="Choose a folder for the escrow keys", initialdir=self.folder_var.get() or str(Path.home()))
+        if chosen:
+            self.folder_var.set(str(Path(chosen)))
+
+    def _folder_problem(self) -> str:
+        text = self.folder_var.get().strip()
+        if not text:
+            return "Choose a folder first."
+        folder = Path(text).expanduser()
+        if not folder.is_dir():
+            return f"{folder} is not a folder that exists. Choose a folder you can write to."
+        existing = escrow_keygen.existing_key_files(folder)
+        if existing:
+            return (f"{existing[0].name} already exists in this folder. Every recovery key already escrowed was sealed to that key pair, "
+                    "so making a new one here would orphan them. Choose a different folder, or move the old pair aside on purpose first.")
+        return ""
+
+    def _check_folder(self):
+        if not hasattr(self, "problem") or not self.problem.winfo_exists():
+            return
+        hard = self._folder_problem()
+        if hard:
+            self.problem.config(text=hard, fg=P["bad"])
+        else:
+            self.problem.config(text=escrow_keygen.sync_folder_warning(self.folder_var.get()), fg=P["warn"])
+
+    def _folder_next(self):
+        problem = self._folder_problem()
+        if problem:
+            self.problem.config(text=problem, fg=P["bad"])
+            return
+        self._go(2)
+
+    def _step_2(self):
+        self._text(self.body, "This passphrase locks the private key. It is the only thing protecting every BitLocker recovery key in your fleet, "
+                              "and nothing can reset it. Use a long phrase, and save it in your password manager before you continue.")
+        make_heading(self.body, "Passphrase", P["bg"]).pack(anchor="w", pady=(2, 6))
+        first = make_entry(self.body, self.pass_var, show="•")
+        first.pack(fill="x", ipady=6)
+        make_heading(self.body, "Type it again", P["bg"]).pack(anchor="w", pady=(12, 6))
+        second = make_entry(self.body, self.confirm_var, show="•")
+        second.pack(fill="x", ipady=6)
+        self.problem = tk.Label(self.body, text="", bg=P["bg"], fg=P["bad"], font=font(10), justify="left", anchor="w", wraplength=640)
+        self.problem.pack(anchor="w", pady=(10, 0))
+        tk.Checkbutton(
+            self.body, text="I have saved this passphrase in my password manager", variable=self.saved_var,
+            bg=P["bg"], fg=P["text"], activebackground=P["bg"], activeforeground=P["text"], selectcolor=P["surface2"],
+            font=font(10), anchor="w",
+        ).pack(anchor="w", pady=(10, 0))
+        first.focus_set()
+        second.bind("<Return>", lambda _e: self._passphrase_next())
+        self._buttons("Create keys", self._passphrase_next)
+
+    def _passphrase_next(self):
+        passphrase = self.pass_var.get()
+        problem = escrow_keygen.passphrase_problem(passphrase)
+        if not problem and passphrase != self.confirm_var.get():
+            problem = "The two entries do not match. Type the same passphrase in both boxes."
+        if not problem and not self.saved_var.get():
+            problem = "Save the passphrase in your password manager, then tick the box. It cannot be recovered or reset."
+        if problem:
+            self.problem.config(text=problem)
+            return
+        self._start_generation(passphrase)
+        self._go(3)
+
+    def _start_generation(self, passphrase: str):
+        job = {"done": False, "error": "", "result": None}
+        folder = Path(self.folder_var.get().strip()).expanduser()
+
+        def work():
+            try:
+                job["result"] = escrow_keygen.generate_escrow_pair(folder, passphrase)
+            except escrow_keygen.EscrowKeyError as exc:
+                job["error"] = str(exc)
+            except Exception as exc:
+                job["error"] = f"Unexpected error while creating the keys: {exc}. Nothing was written. Try again, or choose a different folder."
+            job["done"] = True
+
+        self._job = job
+        threading.Thread(target=work, daemon=True).start()
+
+    def _step_3(self):
+        self.status = self._text(self.body, "Creating an RSA-4096 key pair and locking the private key. This takes a few seconds.", "text")
+        self._buttons(None, None, back=False, cancel=False)
+        self.win.after(150, self._poll_generation)
+
+    def _poll_generation(self):
+        job = self._job
+        if self.step != 3 or job is None or not self.win.winfo_exists():
+            return
+        if not job["done"]:
+            self.win.after(150, self._poll_generation)
+            return
+        self.pass_var.set("")
+        self.confirm_var.set("")
+        if job["error"]:
+            self.status.config(text=job["error"], fg=P["bad"])
+            self._clear(self.foot)
+            make_button(self.foot, "Back", lambda: self._go(1)).pack(side="right")
+            make_button(self.foot, "Cancel", self._close).pack(side="left")
+            return
+        self.result = job["result"]
+        self._go(4)
+
+    def _step_4(self):
+        result = self.result or {}
+        self._text(self.body, "The keys are created. Check the details, then make a second copy of the wrapped private key.", "good", 10, (0, 8))
+        card = make_card(self.body, padx=16, pady=12)
+        card.pack(fill="x")
+        make_kv(card.body, [
+            ("Public key", str(result.get("PublicKeyPath", "")), True),
+            ("Wrapped private key", str(result.get("PrivateKeyPath", "")), True),
+            ("Fingerprint", str(result.get("Fingerprint", "")), True),
+        ], label_width=18).pack(fill="x")
+        copy = make_button(card.body, "Copy", lambda: None)
+        copy.config(command=lambda: self._copy(str(result.get("Fingerprint", "")), copy))
+        copy.pack(anchor="w", pady=(6, 0))
+        self._text(self.body, "Keep the fingerprint handy: in the last step you check that your Core reports the same one before turning escrow on.", pady=(8, 6))
+
+        make_heading(self.body, "Second copy of the wrapped private key", P["bg"]).pack(anchor="w", pady=(8, 4))
+        self._text(self.body, "Put one on a USB drive or another machine, away from your Core. Without a copy that survives the Core, "
+                              "a failed server takes your recovery keys with it.", pady=(0, 6))
+        self.copy_status = tk.Label(self.body, text=self._copy_status_text(), bg=P["bg"], fg=P["good"] if self.second_copy else P["muted"],
+                                    font=font(10), justify="left", anchor="w", wraplength=640)
+        self.copy_status.pack(anchor="w", pady=(0, 6))
+        make_button(self.body, "Copy to a second location…", self._make_second_copy).pack(anchor="w")
+        tk.Checkbutton(
+            self.body, text="I have made a second copy another way", variable=self.other_copy_var, command=self._update_next,
+            bg=P["bg"], fg=P["text"], activebackground=P["bg"], activeforeground=P["text"], selectcolor=P["surface2"],
+            font=font(10), anchor="w",
+        ).pack(anchor="w", pady=(10, 0))
+        self._buttons("Next", lambda: self._go(5), back=False)
+        self._update_next()
+
+    def _copy_status_text(self) -> str:
+        return f"Copied and verified: {self.second_copy}" if self.second_copy else "No second copy yet."
+
+    def _update_next(self):
+        ok = bool(self.second_copy) or self.other_copy_var.get()
+        for w in self.foot.winfo_children():
+            if isinstance(w, tk.Button) and w.cget("text") == "Next":
+                w.config(state="normal" if ok else "disabled")
+
+    def _make_second_copy(self):
+        chosen = filedialog.askdirectory(parent=self.win, title="Choose where to put the second copy (a USB drive or another machine)")
+        if not chosen:
+            return
+        try:
+            self.second_copy = escrow_keygen.copy_wrapped_key(self.result["PrivateKeyPath"], chosen)
+        except escrow_keygen.EscrowKeyError as exc:
+            self.copy_status.config(text=str(exc), fg=P["bad"])
+            return
+        self.copy_status.config(text=self._copy_status_text(), fg=P["good"])
+        self._update_next()
+
+    def _step_5(self):
+        result = self.result or {}
+        self._text(self.body, "Now place the two files on your Core and switch escrow on. The commands below do the copying; "
+                              "type your own login for the Core first. Any file-transfer tool works too.", pady=(0, 8))
+        grid = tk.Frame(self.body, bg=P["bg"])
+        grid.pack(fill="x")
+        grid.columnconfigure(1, weight=1)
+        tk.Label(grid, text="Core login", bg=P["bg"], fg=P["muted"], font=font(9), width=14, anchor="w").grid(row=0, column=0, sticky="w", pady=3)
+        ssh_entry = make_entry(grid, self.ssh_var)
+        ssh_entry.grid(row=0, column=1, sticky="ew", ipady=4, pady=3)
+        tk.Label(grid, text="for example admin@core.example.com", bg=P["bg"], fg=P["faint"], font=font(9)).grid(row=0, column=2, padx=(8, 0))
+        tk.Label(grid, text="Core data folder", bg=P["bg"], fg=P["muted"], font=font(9), width=14, anchor="w").grid(row=1, column=0, sticky="w", pady=3)
+        make_entry(grid, self.data_dir_var, mono=True).grid(row=1, column=1, sticky="ew", ipady=4, pady=3)
+        tk.Label(grid, text="leave unless you moved it", bg=P["bg"], fg=P["faint"], font=font(9)).grid(row=1, column=2, padx=(8, 0))
+
+        holder = tk.Frame(self.body, bg=P["bg"])
+        holder.pack(fill="x", pady=(8, 0))
+
+        def paint(*_):
+            self._clear(holder)
+            commands = escrow_keygen.core_install_commands(result["PublicKeyPath"], result["PrivateKeyPath"], self.ssh_var.get(), self.data_dir_var.get())
+            self.commands = commands
+            make_text(holder, commands, 6, mono=True).pack(fill="x")
+
+        paint()
+        self.ssh_var.trace_add("write", paint)
+        self.data_dir_var.trace_add("write", paint)
+        copy = make_button(self.body, "Copy", lambda: None)
+        copy.config(command=lambda: self._copy(self.commands, copy))
+        copy.pack(anchor="w", pady=(8, 8))
+
+        public_remote = f"{escrow_keygen.DEFAULT_CORE_PUBLIC_KEY_DIR}/{escrow_keygen.KEY_NAME}{escrow_keygen.PUBLIC_SUFFIX}"
+        self._text(self.body, "Then, in Core Settings:", "text", 10, (4, 2))
+        for line in (
+            f"Set Escrow public key file to {public_remote}",
+            "Tick Escrow BitLocker recovery keys and save",
+            f"Open Recovery keys, then Escrow key, and check the fingerprint starts {str(result.get('Fingerprint', ''))[:16]}…. If it differs, turn escrow off.",
+        ):
+            self._text(self.body, "•  " + line, pady=(0, 2))
+        self._buttons("Finish", self._close, back=False, cancel=False)
+
+
 class SignerApp:
     def __init__(self):
         self.cfg = load_config()
@@ -1139,11 +1493,15 @@ class SignerApp:
         footer = tk.Frame(body, bg=P["bg"])
         footer.pack(fill="x", pady=(16, 0))
         make_button(footer, "Save and start", save_and_start, "primary").pack(side="right")
+        make_button(footer, "Recovery-key escrow…", self._open_escrow_wizard).pack(side="left")
         if self.private_key_path is not None:
             make_button(footer, "Cancel", self._cancel_setup).pack(side="right", padx=(0, 8))
 
         self.root.update_idletasks()
         center_window(self.root)
+
+    def _open_escrow_wizard(self):
+        EscrowWizard(self.root)
 
     def _cancel_setup(self):
         self._build_main_window()
@@ -1210,6 +1568,7 @@ class SignerApp:
         make_button(footer, "Change settings…", self._build_setup_window).pack(side="left")
         make_button(footer, "Server registration command", self._open_registration_from_config).pack(side="left", padx=(8, 0))
         make_button(footer, "Approve a key change…", self._approve_key_change).pack(side="left", padx=(8, 0))
+        make_button(footer, "Recovery-key escrow…", self._open_escrow_wizard).pack(side="left", padx=(8, 0))
 
         self.root.after(100, self._poll_queue)
 
@@ -1667,8 +2026,25 @@ class SignerApp:
         win.after(1000, tick)
 
 
+def run_escrow_only() -> int:
+    """Opens just the escrow wizard, for an administrator who has no policy
+    signing key set up and does not need one."""
+    root = tk.Tk()
+    init_look(root)
+    root.withdraw()
+    EscrowWizard(root, on_close=root.destroy)
+    root.mainloop()
+    return 0
+
+
 def main(argv) -> int:
     enable_crisp_rendering()
+    if "--escrow" in argv:
+        try:
+            return run_escrow_only()
+        except Exception as exc:
+            print(f"Could not start the escrow wizard: {exc}", file=sys.stderr)
+            return 1
     try:
         app = SignerApp()
     except Exception as exc:

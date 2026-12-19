@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.17 - Set up recovery-key escrow without a command line
+
+*17 December 2026*
+
+**Recovery-key escrow has a setup wizard.** The Conform Signer now has a **Recovery-key escrow** button that creates the escrow key pair for you, so turning escrow on no longer needs a command from a separate guide. It asks for the passphrase in its own window, makes the public key and the passphrase-wrapped private key, shows the fingerprint to compare with your Core, and will not continue until you have made a verified second copy of the wrapped key away from the Core. Its last screen prints the exact commands that put both files on your Core. It never overwrites an existing key pair, and it works without a policy-signing key: start the Signer with `--escrow` to open only the wizard.
+
+**The escrow checklist points at it.** On **Recovery keys**, **Set up escrow** now sends you to the wizard and tells you where to get the Signer, instead of pointing at a key-custody document.
+
 ## v26.12.16 - One layout, hands-off vulnerability matching and safer agent updates
 
 *12 December 2026*

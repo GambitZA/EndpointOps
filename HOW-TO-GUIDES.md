@@ -245,13 +245,25 @@ Escrow keeps a copy of each Windows endpoint's BitLocker recovery key on the Cor
 
 ### Turn it on
 
-1. Create the escrow key pair on your workstation. On **Recovery keys**, open **Escrow key** and choose **Set up escrow** for the steps. The tool asks for the passphrase in a window; you do not type it into a terminal.
-2. Copy the **public** key to the server and set **Escrow public key file** (`BitLockerEscrow.PublicKeyFile`) to its path on the Core.
-3. Copy the **wrapped private** key into the Core's `DataDir` so it travels inside passphrase-encrypted backups.
+1. Create the escrow key pair on your workstation with the Conform Signer's **Recovery-key escrow** wizard (see [Create the escrow key pair](#create-the-escrow-key-pair) below). On **Recovery keys**, open **Escrow key** and choose **Set up escrow** for the checklist.
+2. Copy the **public** key to the server and set **Escrow public key file** (`BitLockerEscrow.PublicKeyFile`) to its path on the Core. The wizard's last screen prints the copy commands.
+3. Copy the **wrapped private** key into the Core's `DataDir` so it travels inside passphrase-encrypted backups. The same commands do this.
 4. Keep a second copy of the wrapped private key somewhere that is not the Core, and keep the passphrase in a password manager. The disaster that makes you need a recovery key is the one most likely to take the Core with it.
 5. Tick **Escrow BitLocker recovery keys** and save. Open **Recovery keys > Escrow key** and check that the fingerprint matches the one the tool printed. If they differ, turn escrow off: endpoints would be sealing keys to something other than the key you hold.
 
 If escrow is on but the public key cannot be read, escrow stays **off** and the Escrow key dialog says why. There is no weaker fallback: an endpoint that cannot seal a recovery key does not collect one.
+
+### Create the escrow key pair
+
+The key pair is made on your own workstation, never on the Core, with the **Conform Signer** (the same program that signs Conform policies; **Download Conform Signer** on the **Policies** page always has it). The escrow key is an encryption key, not a signing key: nothing it makes is ever used to sign anything, and you do not need a policy-signing key to use it.
+
+1. Open the Conform Signer and choose **Recovery-key escrow…** at the bottom of the window. If you have not set the Signer up for policies, start it with `--escrow` (for example `EndpointOpsConformSigner.exe --escrow`) to open only the wizard.
+2. **Where to save the keys.** Choose a folder on this computer. The wizard refuses a folder that already holds an escrow key pair: replacing it would make every recovery key already escrowed unopenable, while the records still looked fine. It warns if the folder is synced to a cloud service.
+3. **Choose the passphrase.** At least 16 characters, typed twice. It is the only protection on the wrapped key and nothing can reset it, so save it in your password manager first and tick the box. The wizard never writes it anywhere and clears it from the window as soon as the keys exist.
+4. **Fingerprint and second copy.** Note the fingerprint: you compare it with the one the Core reports before turning escrow on. Then make a second copy of `endpointops-escrow.key.json` on a USB drive or another machine. **Copy to a second location…** checks the copy is identical; the wizard will not continue until you have made one (or ticked that you made one another way).
+5. **Put the keys on your Core.** Type your login for the Core and the wizard prints the exact `scp` and `ssh` commands. They install the public key at `/etc/endpointops/escrow/endpointops-escrow.pub.pem` and the wrapped private key in the Core's data folder (default `/var/lib/endpointops-app`), each with the right owner and permissions. Any file-transfer tool works instead.
+
+The two files are named `endpointops-escrow.pub.pem` and `endpointops-escrow.key.json`. The Core looks for the second by that name in its data folder, so do not rename it. Keys made once are never rotated in place: a new pair cannot open anything sealed to the old one.
 
 ### See what is escrowed
 
@@ -761,6 +773,8 @@ Two things about search results:
 
 - **Windows:** download and run `EndpointOpsConformSigner.exe`. No Python install is needed. Choose **Generate a new key for me** (recommended the first time). It creates an RSA key pair and certificate for you, with no OpenSSL and no typed commands. One step needs a person with root access to your Core server on purpose: trusting the certificate, because the server never trusts a key just because a web page asked. You can do it two ways. In Core's **Set up Core** wizard, **Signing key** step, choose **Check the signer's key**, compare the fingerprint shown there with the **Key fingerprint** in the Conform Signer, tick that it matches and choose **Ask the server to trust this key** (it asks for your authenticator code). Core then shows a command for a root operator to run on the server; it prints the same fingerprint again and waits for them to type APPROVE. If a different key is already trusted, the wizard shows it and asks you to confirm replacing it. Or use the command the app shows, with a **Copy to clipboard** button.
 - **macOS and Linux:** run `python3 Server/EndpointOpsConformSigner.py`. It is the same tool with the same **Generate a new key for me** flow, not yet packaged as a standalone binary.
+
+The same window has a **Recovery-key escrow…** button, which opens the wizard that makes the BitLocker escrow key pair (see [Create the escrow key pair](#create-the-escrow-key-pair)). That key encrypts and never signs, and it needs no policy-signing setup.
 
 Your answers are written to `Server/Sign-ConformPolicy.config.json`, the file the command-line signer also reads, so both tools always use the same key and key ID. To rotate your key later, start the app and choose **Change settings > Generate a new key for me**. It walks you through registering the new certificate.
 
