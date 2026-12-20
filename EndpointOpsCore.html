@@ -62,7 +62,7 @@ window.euBoot={n:0,flushed:true,settled:false,begin:function(){this.n++;this.flu
    in plain words, which role the page needs. Unknown roles (sign-in off, or /api/auth/me not answered) gate nothing, and
    the server enforces every route regardless. */
 (function(){
-  /*roleGates:begin*/var GATES={"admin":["GET /api/admin/about/status","GET /api/admin/ad-discovery","GET /api/admin/agent-update-trust/status","GET /api/admin/api-tokens/list","GET /api/admin/break-glass/status","GET /api/admin/config/best-practice","GET /api/admin/config/history","GET /api/admin/conform/brokers","GET /api/admin/conform/endpoint-state","GET /api/admin/conform/policies","GET /api/admin/conform/policy-holds","GET /api/admin/conform/readiness","GET /api/admin/conform/script-authoring","GET /api/admin/conform/script-library","GET /api/admin/conform/signer-download","GET /api/admin/core-metrics","GET /api/admin/core-status","GET /api/admin/dependencies/status","GET /api/admin/discovery/unmanaged","GET /api/admin/exclusion-reviews","GET /api/admin/fleet-reports/local-admins","GET /api/admin/fs/list","GET /api/admin/local-users/list","GET /api/admin/proxy-cache/provision-status","GET /api/admin/selfcheck","GET /api/admin/support-bundle/preview","GET /api/admin/system/diagram/architecture","GET /api/admin/system/diagram/dataflow","GET /api/admin/system/status","GET /api/admin/toolkit/status","GET /api/admin/troubleshooter/categories","GET /api/auth/sessions","GET /api/config","POST /api/admin/ad-discovery/run","POST /api/admin/ad-discovery/settings","POST /api/admin/agent-update-trust/request-change","POST /api/admin/api-tokens/create","POST /api/admin/api-tokens/revoke","POST /api/admin/auth/revoke-all-sessions","POST /api/admin/auth/revoke-sessions","POST /api/admin/break-glass/designate","POST /api/admin/conform/dispatch-halt","POST /api/admin/conform/high-risk-hold","POST /api/admin/conform/policies","POST /api/admin/conform/script-authoring/close","POST /api/admin/conform/script-authoring/open","POST /api/admin/conform/script-library","POST /api/admin/conform/script-library/build","POST /api/admin/conform/script-scan","POST /api/admin/conform/trust-pin/approval","POST /api/admin/conform/trust-pin/approval-request","POST /api/admin/conform/trust-pin/inspect","POST /api/admin/conform/trust-pin/request","POST /api/admin/conform/trust-pin/status","POST /api/admin/dependencies/update","POST /api/admin/discovery/label","POST /api/admin/exclusion-reviews/set","POST /api/admin/fleet-reports/settings/set","POST /api/admin/licensing/api-key","POST /api/admin/licensing/test-connection","POST /api/admin/local-users/delete","POST /api/admin/local-users/reset-mfa","POST /api/admin/local-users/reset-password","POST /api/admin/local-users/upsert","POST /api/admin/log-forwarding/wazuh/token","POST /api/admin/proxy-cache/delete","POST /api/admin/proxy-cache/list","POST /api/admin/proxy-cache/mirror-domains/auto-accept-winget","POST /api/admin/proxy-cache/mirror-domains/delete","POST /api/admin/proxy-cache/mirror-domains/list","POST /api/admin/proxy-cache/mirror-domains/set","POST /api/admin/proxy-cache/mirror-rejections/dismiss","POST /api/admin/proxy-cache/mirror-rejections/list","POST /api/admin/proxy-cache/node","POST /api/admin/proxy-cache/pin-node","POST /api/admin/proxy-cache/purge","POST /api/admin/resolution/case/transition","POST /api/admin/resolution/rule/decide","POST /api/admin/software-watch/settings","POST /api/admin/software/catalog/refresh","POST /api/admin/standard/agent-uninstall-job","POST /api/admin/standard/agent-uninstall-job/preview","POST /api/admin/standard/agent-update-job/preview","POST /api/admin/standard/endpoint/approve","POST /api/admin/standard/endpoint/delete","POST /api/admin/standard/endpoint/reactivate","POST /api/admin/support-bundle","POST /api/admin/system/dependencies-update","POST /api/admin/troubleshooter/fix","POST /api/admin/troubleshooter/run","POST /api/admin/vulnerability-scanning/nvd-key","POST /api/admin/vulnerability-scanning/run-now","POST /api/admin/vulnerability-scanning/third-party-discovery/approve","POST /api/admin/vulnerability-scanning/third-party-discovery/reject","POST /api/admin/vulnerability-scanning/third-party-discovery/run","POST /api/auth/sessions/revoke","POST /api/config","POST /api/logo"],"deployer,operator,standardadmin":["POST /api/admin/standard/endpoint/tags"],"deployer,operator,standardadmin,viewer":["GET /api/admin/agent-update/rollout","GET /api/admin/standard/groups","GET /api/admin/standard/status","GET /api/admin/standard/tags"],"deployer,operator,viewer":["GET /api/admin/conformance/history","GET /api/admin/dashboards","GET /api/admin/eol-data/status","GET /api/admin/expiry-radar","GET /api/admin/fleet-reports/findings","GET /api/admin/fleet-reports/lifecycle","GET /api/admin/fleet-reports/settings","GET /api/admin/health/quiet-endpoints","GET /api/admin/metrics/history","GET /api/admin/operations","GET /api/admin/overview/enforcement","GET /api/admin/resolution/cases","GET /api/admin/resolution/rules","GET /api/admin/sbom","GET /api/admin/software-watch","GET /api/admin/software/catalog","GET /api/admin/software/catalog/validate","GET /api/admin/software/installer-candidates","GET /api/admin/standard/agent-logs","GET /api/admin/update-history","GET /api/admin/vulnerabilities","GET /api/admin/vulnerabilities/by-cve","GET /api/admin/vulnerabilities/history","GET /api/admin/vulnerabilities/severity-breakdown","GET /api/admin/vulnerabilities/top","GET /api/admin/vulnerability-scanning/status","GET /api/admin/vulnerability-scanning/third-party-discovery/candidates","GET /api/admin/vulnerability-scanning/third-party-discovery/status","GET /api/panel-layout","GET /api/preferences","GET /api/reports/endpoint-brief.pdf","GET /api/reports/vulnerability-brief.pdf","GET /api/reports/weekly-health.html","GET /api/reports/weekly-health.pdf","POST /api/admin/dashboards","POST /api/panel-layout/reset","POST /api/panel-layout/save","POST /api/preferences/save"],"deployer,standardadmin":["POST /api/admin/agent-update/rollout","POST /api/admin/standard/agent-update-job","POST /api/admin/standard/enrollment-package","POST /api/admin/standard/enrollment-token","POST /api/admin/standard/enrollment-token/delete","POST /api/admin/standard/enrollment-token/revoke"],"patchadmin":["GET /api/admin/patch-policy","POST /api/admin/patch-policy"],"patchadmin,standardadmin":["POST /api/admin/deployment/rollout-pause"],"securityauditor,standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/list"],"securityauditor,systemadmin":["GET /api/admin/audit/logs","GET /api/admin/log-forwarding/wazuh/status","GET /api/reports/endpoints.pdf","POST /api/admin/log-forwarding/wazuh/test"],"standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/reveal"],"systemadmin":["POST /api/admin/system/backup","POST /api/admin/system/os-update","POST /api/admin/system/restore","POST /api/admin/system/restore-rehearsal","POST /api/admin/system/toolkit-git-update","POST /api/admin/system/toolkit-update"]};/*roleGates:end*/
+  /*roleGates:begin*/var GATES={"admin":["GET /api/admin/about/status","GET /api/admin/ad-discovery","GET /api/admin/agent-update-trust/status","GET /api/admin/api-tokens/list","GET /api/admin/break-glass/status","GET /api/admin/config/best-practice","GET /api/admin/config/history","GET /api/admin/conform/brokers","GET /api/admin/conform/endpoint-state","GET /api/admin/conform/policies","GET /api/admin/conform/policy-holds","GET /api/admin/conform/readiness","GET /api/admin/conform/script-authoring","GET /api/admin/conform/script-library","GET /api/admin/conform/signer-download","GET /api/admin/core-metrics","GET /api/admin/core-status","GET /api/admin/dependencies/status","GET /api/admin/discovery/unmanaged","GET /api/admin/exclusion-reviews","GET /api/admin/fleet-reports/local-admins","GET /api/admin/fs/list","GET /api/admin/local-users/list","GET /api/admin/proxy-cache/provision-status","GET /api/admin/selfcheck","GET /api/admin/support-bundle/preview","GET /api/admin/system/diagram/architecture","GET /api/admin/system/diagram/dataflow","GET /api/admin/system/status","GET /api/admin/toolkit/status","GET /api/admin/troubleshooter/categories","GET /api/auth/sessions","GET /api/config","POST /api/admin/ad-discovery/run","POST /api/admin/ad-discovery/settings","POST /api/admin/agent-update-trust/request-change","POST /api/admin/api-tokens/create","POST /api/admin/api-tokens/revoke","POST /api/admin/auth/revoke-all-sessions","POST /api/admin/auth/revoke-sessions","POST /api/admin/break-glass/designate","POST /api/admin/conform/dispatch-halt","POST /api/admin/conform/high-risk-hold","POST /api/admin/conform/policies","POST /api/admin/conform/script-authoring/close","POST /api/admin/conform/script-authoring/open","POST /api/admin/conform/script-library","POST /api/admin/conform/script-library/build","POST /api/admin/conform/script-scan","POST /api/admin/conform/trust-pin/approval","POST /api/admin/conform/trust-pin/approval-request","POST /api/admin/conform/trust-pin/inspect","POST /api/admin/conform/trust-pin/request","POST /api/admin/conform/trust-pin/status","POST /api/admin/dependencies/update","POST /api/admin/discovery/label","POST /api/admin/exclusion-reviews/set","POST /api/admin/fleet-reports/settings/set","POST /api/admin/licensing/api-key","POST /api/admin/licensing/test-connection","POST /api/admin/local-users/delete","POST /api/admin/local-users/reset-mfa","POST /api/admin/local-users/reset-password","POST /api/admin/local-users/upsert","POST /api/admin/log-forwarding/wazuh/token","POST /api/admin/proxy-cache/delete","POST /api/admin/proxy-cache/list","POST /api/admin/proxy-cache/mirror-domains/auto-accept-winget","POST /api/admin/proxy-cache/mirror-domains/delete","POST /api/admin/proxy-cache/mirror-domains/list","POST /api/admin/proxy-cache/mirror-domains/set","POST /api/admin/proxy-cache/mirror-rejections/dismiss","POST /api/admin/proxy-cache/mirror-rejections/list","POST /api/admin/proxy-cache/node","POST /api/admin/proxy-cache/pin-node","POST /api/admin/proxy-cache/purge","POST /api/admin/resolution/case/transition","POST /api/admin/resolution/rule/decide","POST /api/admin/software-watch/settings","POST /api/admin/software/catalog/refresh","POST /api/admin/standard/agent-uninstall-job","POST /api/admin/standard/agent-uninstall-job/preview","POST /api/admin/standard/agent-update-job/preview","POST /api/admin/standard/endpoint/approve","POST /api/admin/standard/endpoint/delete","POST /api/admin/standard/endpoint/reactivate","POST /api/admin/support-bundle","POST /api/admin/system/dependencies-update","POST /api/admin/troubleshooter/fix","POST /api/admin/troubleshooter/run","POST /api/admin/vulnerability-scanning/nvd-key","POST /api/admin/vulnerability-scanning/run-now","POST /api/admin/vulnerability-scanning/third-party-discovery/approve","POST /api/admin/vulnerability-scanning/third-party-discovery/reject","POST /api/admin/vulnerability-scanning/third-party-discovery/run","POST /api/admin/vulnerability-scanning/vulncheck-token","POST /api/auth/sessions/revoke","POST /api/config","POST /api/logo"],"deployer,operator,standardadmin":["POST /api/admin/standard/endpoint/tags"],"deployer,operator,standardadmin,viewer":["GET /api/admin/agent-update/rollout","GET /api/admin/standard/groups","GET /api/admin/standard/status","GET /api/admin/standard/tags"],"deployer,operator,viewer":["GET /api/admin/conformance/history","GET /api/admin/dashboards","GET /api/admin/eol-data/status","GET /api/admin/expiry-radar","GET /api/admin/fleet-reports/findings","GET /api/admin/fleet-reports/lifecycle","GET /api/admin/fleet-reports/settings","GET /api/admin/health/quiet-endpoints","GET /api/admin/metrics/history","GET /api/admin/operations","GET /api/admin/overview/enforcement","GET /api/admin/resolution/cases","GET /api/admin/resolution/rules","GET /api/admin/sbom","GET /api/admin/software-watch","GET /api/admin/software/catalog","GET /api/admin/software/catalog/validate","GET /api/admin/software/installer-candidates","GET /api/admin/standard/agent-logs","GET /api/admin/update-history","GET /api/admin/vulnerabilities","GET /api/admin/vulnerabilities/by-cve","GET /api/admin/vulnerabilities/history","GET /api/admin/vulnerabilities/severity-breakdown","GET /api/admin/vulnerabilities/top","GET /api/admin/vulnerability-scanning/status","GET /api/admin/vulnerability-scanning/third-party-discovery/candidates","GET /api/admin/vulnerability-scanning/third-party-discovery/status","GET /api/panel-layout","GET /api/preferences","GET /api/reports/endpoint-brief.pdf","GET /api/reports/vulnerability-brief.pdf","GET /api/reports/weekly-health.html","GET /api/reports/weekly-health.pdf","POST /api/admin/dashboards","POST /api/panel-layout/reset","POST /api/panel-layout/save","POST /api/preferences/save"],"deployer,standardadmin":["POST /api/admin/agent-update/rollout","POST /api/admin/standard/agent-update-job","POST /api/admin/standard/enrollment-package","POST /api/admin/standard/enrollment-token","POST /api/admin/standard/enrollment-token/delete","POST /api/admin/standard/enrollment-token/revoke"],"patchadmin":["GET /api/admin/patch-policy","POST /api/admin/patch-policy"],"patchadmin,standardadmin":["POST /api/admin/deployment/rollout-pause"],"securityauditor,standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/list"],"securityauditor,systemadmin":["GET /api/admin/audit/logs","GET /api/admin/log-forwarding/wazuh/status","GET /api/reports/endpoints.pdf","POST /api/admin/log-forwarding/wazuh/test"],"standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/reveal"],"systemadmin":["POST /api/admin/system/backup","POST /api/admin/system/os-update","POST /api/admin/system/restore","POST /api/admin/system/restore-rehearsal","POST /api/admin/system/toolkit-git-update","POST /api/admin/system/toolkit-update"]};/*roleGates:end*/
   var base=window.fetch;if(typeof base!=='function')return;
   var need={},roles=null,settle,me=new Promise(function(r){settle=r;});
   Object.keys(GATES).forEach(function(k){GATES[k].forEach(function(route){need[route]=k.split(',');});});
@@ -2497,6 +2497,8 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .epPill.nofix{background:color-mix(in srgb,var(--warn) 20%,transparent); color:var(--text);}
 :root[data-skin="bridge"] .epNoneRow td{padding:16px 14px;}
 :root[data-skin="bridge"] .epCallout{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 16px; padding:12px 14px; border:1px solid var(--bad); border-radius:var(--r-md,8px);}
+:root[data-skin="bridge"] .epPatch{border-color:var(--line);}
+:root[data-skin="bridge"] .epCalloutActs{display:flex; gap:8px; flex-shrink:0; flex-wrap:wrap;}
 :root[data-skin="bridge"] .epLede{margin:0 0 12px; max-width:70ch; line-height:1.55;}
 :root[data-skin="bridge"] .epLife{display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 0; border-top:1px solid var(--line);}
 :root[data-skin="bridge"] .epLifeT{display:flex; flex-direction:column; gap:2px; min-width:0;}
@@ -7576,6 +7578,18 @@ git push origin v&lt;version&gt;
 
 **Fix.** Fill in the trust file with the release signer's key.
 
+### Core Status says other sources of affected versions could not be read
+
+**Cause.** For advisories where NVD gives no usable version range, Core reads the vendor's own record from the public CVE List at `raw.githubusercontent.com`. The server could not reach that address (a firewall, a proxy, or no internet access).
+
+**Fix.** Allow the server to reach `raw.githubusercontent.com` over HTTPS, then use Run scan now. Until then those advisories are decided from NVD data alone, and any NVD cannot settle stay open, never marked clean. To stop reading them, set `VulnerabilityScanning.KnowledgeBase.OtherSources` to `false`.
+
+### A Core Status graph says the recorder is not installed or not running
+
+**Cause.** The graphs are drawn from samples recorded every minute by `endpointops-metrics-sample.timer`. A server updated across several releases at once can be left without the timer, because the update runs the updater already installed.
+
+**Fix.** As root: `install -m 0644 /opt/endpointops-app/Server/endpointops-metrics-sample.service /opt/endpointops-app/Server/endpointops-metrics-sample.timer /etc/systemd/system/ &amp;&amp; systemctl daemon-reload &amp;&amp; systemctl enable --now endpointops-metrics-sample.timer`. If the timer is installed but stopped, only `systemctl enable --now endpointops-metrics-sample.timer` is needed. A graph appears a few minutes later.
+
 ### Saving a Wazuh API token or NVD API key from the Core fails
 
 **Cause.** On a server installed before this was corrected, `/etc/endpointops/secrets` is mode `0750`. The web service writes a new secret file there each time you paste a token or key, so it needs write access. "Update from git" does not change install-time permissions.
@@ -7900,6 +7914,18 @@ The sync does nothing unless `ThirdPartyWindowsApps.Enabled` is `true` and the e
 
 **Fix.** Add an NVD API key in the scanner settings. It raises the limit and shortens the pause between requests.
 
+### VulnCheck NVD++ shows as refused or unreachable
+
+**Cause.** VulnCheck answered 401 or 403 (the token is wrong, expired or revoked), or the server could not reach api.vulncheck.com (a proxy or firewall).
+
+**Fix.** In Settings, Vulnerability scanning, choose Set VulnCheck token and paste a current free community token from vulncheck.com. If it is stored but still unreachable, allow outbound HTTPS to api.vulncheck.com. Scanning keeps working without it; the CVE List and CISA sources still apply.
+
+### An endpoint's vulnerabilities are not clearing
+
+**Cause.** With Conform, patching fixes findings. The card on the endpoint's Vulnerabilities tab names why one is waiting: patching is off, the N-1 rule is holding the update, or the endpoint has gone silent. An app that is not in WinGet, is pinned, or is excluded by a scoped rule is never patched by the patch run.
+
+**Fix.** Turn on patching in Update options, or create a policy for that app. Findings clear on the scan after the next patch run.
+
 ### What an unresolved case means
 
 A case opens when a vulnerability record's version range cannot be compared with the installed software. It appears under **Needs attention &gt; Needs review**, grouped by cause. The reason says why:
@@ -8041,6 +8067,22 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
         <pre class="docText"># EndpointOps changelog
 
 What changed in each release, newest first. Earlier releases are not listed.
+
+## v26.12.21 - More accurate vulnerability matching
+
+**Patching now explains itself.** With Conform, an endpoint's Vulnerabilities tab now says whether patching will fix its findings: patching off (with Turn on patching and Create a policy), on and waiting for the next run (naming any N-1 delay), or the endpoint has gone silent.
+
+**Optional VulnCheck token.** Add a free VulnCheck community token under Settings, Vulnerability scanning, or in the setup wizard, and the scan also uses VulnCheck NVD++ for advisories NVD has not analysed. The token is stored encrypted and never shown again. Scanning works without it.
+
+**The fix shown is the fix for that endpoint.** A finding now shows the update that fixes the version installed on that endpoint. Before, a product that is serviced in several branches (.NET 8, 9 and 10, for example) could show another branch's fix, such as 8.0.32 for a 10.0 install. A finding with no fix published for its own branch now says there is none, instead of suggesting a different branch.
+
+**Fewer advisories left undecided.** NVD writes some old versions with words after the number (VLC 0.4.3-ac3). One of those used to leave a whole advisory open as "version cannot be read". The numbers at the front now decide it whenever they differ from the installed version; an advisory stays open only when the words after the number would change the answer.
+
+**A second source for what NVD cannot settle.** Where NVD gives no usable version range, Core now reads the vendor's own statement and the data CISA adds from the public CVE List, for those advisories only, and uses it to decide. If sources disagree, the vendor's record wins and the disagreement is kept. The Vulnerabilities coverage tile shows how many advisories were read and why a read failed. This needs no key. Set `VulnerabilityScanning.KnowledgeBase.OtherSources` to `false` to switch it off.
+
+**Products no source tracks are listed apart.** Software that NVD has no record of is no longer counted as waiting for a decision. It is listed under "Not tracked by any public source", with a button to map it by hand if you rely on it.
+
+**Core Status graphs say why they are empty.** If the recorder timer is not installed or not running, the graph says so and gives the command to fix it, instead of saying a sample is recorded every minute.
 
 ## v26.12.20 - Policy exceptions, calmer motion and Core Status detail
 
@@ -24748,7 +24790,11 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   function stateHtml(def,d){
     var retry=btn('Retry','csdretry:1','pri');
     if(d.state==='failed')return '<div class="shMsg bad" role="alert"><b>'+(HIST.range==='live'?'Live figures could not be read.':'The recorded history could not be read.')+'</b> '+esc(d.error||'No answer.')+' Check that the server is running, then try again. '+retry+'</div>';
-    if(d.state==='empty')return '<div class="shMsg" role="status"><b>Nothing has been recorded for this range yet.</b> The Core records a sample every minute, so a graph appears a few minutes after it starts. Choose Live to watch this figure now, or choose a shorter range.</div>';
+    if(d.state==='empty'){
+      var rec=(HIST.data&&HIST.data.Recorder&&HIST.data.Recorder.State)||'';
+      if(rec==='missing'||rec==='stopped')return '<div class="shMsg warn" role="alert"><b>The recorder is not '+(rec==='missing'?'installed':'running')+' on this server, so nothing is being recorded.</b> Live still works. Next: on the server, as root, run <code>'+(rec==='missing'?'install -m 0644 /opt/endpointops-app/Server/endpointops-metrics-sample.service /opt/endpointops-app/Server/endpointops-metrics-sample.timer /etc/systemd/system/ &amp;&amp; systemctl daemon-reload &amp;&amp; ':'')+'systemctl enable --now endpointops-metrics-sample.timer</code>. A graph appears a few minutes after it starts.</div>';
+      return '<div class="shMsg" role="status"><b>Nothing has been recorded for this range yet.</b> The Core records a sample every minute, so a graph appears a few minutes after it starts. Choose Live to watch this figure now, or choose a shorter range.</div>';
+    }
     if(d.state==='nolive')return '<div class="shMsg" role="status"><b>Disk is not read live.</b> It changes slowly, so it is recorded once a minute. Choose 1 hour or longer to see the graph.</div>';
     if(d.state==='waiting')return '<div class="shMsg" role="status"><b>Waiting for live readings.</b> This browser reads the server every 2 seconds, so a graph appears after a few seconds.</div>';
     return '<div class="shMsg" role="status">Reading the recorded history…</div>';
@@ -26094,6 +26140,32 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     });
   }
 
+  /* Conform patching is what fixes a finding; this says, for one endpoint, whether it will, why it has not yet, or what to turn on. */
+  function patchCard(e,x){
+    if(!window.conformUnlocked||x.state!=='ok'||!x.total)return '';
+    var c=V.core('config'),u=(c&&c.UpdateOptions)||{};
+    var on=u.Enabled!==false&&u.PatchWinGetApplications!==false;
+    var head,why,acts;
+    if(!on){
+      head='Patching is off, so nothing will update these apps.';
+      why=u.Enabled===false?'Update options are switched off as a whole.':'Patching of WinGet applications is switched off.';
+      acts=btn('Turn on patching','go:updateoptions','pri sm')+btn('Create a policy','go:conformpolicies','sm');
+    }else if(V.cls(e)==='stale'){
+      head='Patching is on, but this endpoint has gone silent.';
+      why='It cannot be patched until it reports again. Check that the agent is running and can reach this server.';
+      acts=btn('Open endpoint overview','fl:dtab=ov','sm');
+    }else if(u.OnlyApplyNMinusOne){
+      head='Patching is on. These findings clear after the next patch run and the scan after it.';
+      why='Updates are held back by the N-1 rule (up to '+(Number(u.NMinusOneDelayDays)||0)+' days), so a newly released fix can take that long to arrive. A policy can patch a critical app sooner.';
+      acts=btn('Create a policy','go:conformpolicies','sm');
+    }else{
+      head='Patching is on. These findings clear after the next patch run and the scan after it.';
+      why='If one is still here after that, the app is not in WinGet, is pinned, or is excluded by a scoped rule. A policy can cover it.';
+      acts=btn('Open Update options','go:updateoptions','sm')+btn('Create a policy','go:conformpolicies','sm');
+    }
+    return '<div class="epCallout epPatch" role="status"><div><b>'+esc(head)+'</b><br><span class="mut">'+esc(why)+'</span></div><div class="epCalloutActs">'+acts+'</div></div>';
+  }
+
   function vulnSection(frag,e,x){
     var t=frag.querySelector('table.tbl');
     if(!t)return;
@@ -26107,7 +26179,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     });
     var sum='<p class="epSum">'+(x.state==='ok'?esc(plural(x.total,'finding')+' matched against this endpoint’s reported software. '+x.critical+' critical, '+x.high+' high, '+x.kev+' known exploited, '+x.nofix+' with no fix yet.'):'')+'</p>';
     var box=t.closest('.tblBox')||t;
-    box.insertAdjacentHTML('beforebegin',tools('Search findings by CVE, package or severity',rows.length,true,'finding')+sum);
+    box.insertAdjacentHTML('beforebegin',patchCard(e,x)+tools('Search findings by CVE, package or severity',rows.length,true,'finding')+sum);
   }
 
   function lifecycle(e){
@@ -32719,7 +32791,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   def('vul3',{icon:'scan',title:'Third-party Windows apps (NVD)',desc:'Windows apps outside Microsoft’s catalogue, checked against the NVD.',tab:'system',back:'vul',hidden:1,
     host:{tab:'system',panel:['#thirdPartyWindowsAppsFields']},
     body:function(){
-      var S=SX(),h=K.acts(btn('open:nvd=1','Set NVD API key…')+btn('sys:disc','Discover new apps','pri',S&&S.discStatus.data&&S.discStatus.data.running?' disabled':''));
+      var S=SX(),h=K.acts(btn('open:nvd=1','Set NVD API key…')+btn('open:vck=1','Set VulnCheck token…')+btn('sys:disc','Discover new apps','pri',S&&S.discStatus.data&&S.discStatus.data.running?' disabled':''));
       if(S){h+=S.inline(S.discStatus,'discovery status',function(d){return '<div class="sbSt" role="status">'+esc(S.discText(d))+'</div>';})+S.st(S.SY.disc)+S.inline(S.discCands,'discovered apps',S.candRows);}
       h+=K.sec('Curated apps')+lendSlot('vul3',['#thirdPartyWindowsAppsRules','#addThirdPartyWindowsAppRule']);
       return h+host('vul3');}});
@@ -33608,7 +33680,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     {id:'keys',comp:'keys',title:'Signing key',ask:'Create your signing key and trust it',why:'Core only accepts policies signed with a key you have trusted.'},
     {id:'company',comp:'',title:'Company name and logo',ask:'Add your company name and logo',why:'Shown in Core, in reports and in prompts on endpoints.'},
     {id:'scan',comp:'vulnerabilities',title:'Vulnerability scanning',ask:'Choose what to scan for vulnerabilities',why:'A daily scan matches installed software against public vulnerability lists.'},
-    {id:'nvd',comp:'vulnerabilities',title:'Vulnerability data',ask:'Enter your NVD API key',why:'Lets Core download vulnerability data at a useful pace.'},
+    {id:'nvd',comp:'vulnerabilities',title:'Vulnerability data',ask:'Add your free NVD key, and optionally a VulnCheck token',why:'Lets Core download vulnerability data at a useful pace and fill the gaps NVD leaves.'},
     {id:'packages',comp:'packages',title:'Package sources and cache',ask:'Set up the proxy and cache for software packages',why:'Cuts download traffic and keeps package sources checked.'},
     {id:'deploy',comp:'',title:'Your first agent',ask:'Generate an enrolment package for a test endpoint',why:'Brings one pilot computer under management so you can see Core work.',when:function(){var f=core('deploymentIsStandard');return typeof f==='function'?!!f():cfgVal('Deployment.Mode')==='Standard';}},
     {id:'backup',comp:'backup',title:'Backups',ask:'Turn on scheduled backups',why:'Lets you recover this server if its disk fails.'}
@@ -33813,11 +33885,15 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     }
     if(s.id==='nvd'){
       if(VULN.state==='idle')VULN.ensure();
-      var on=VULN.data&&VULN.data.nvdKeyConfigured;
+      var on=VULN.data&&VULN.data.nvdKeyConfigured,vck=VULN.data&&VULN.data.vulncheckConfigured;
       return h+'<p class="opLead">The free key from nvd.nist.gov raises the download limit from 5 to 50 requests per 30 seconds. It is stored encrypted on the server.</p>'
         +swField('NVD API key','swNvd','password',on?'A key is saved. Paste a new one to replace it.':'Paste your NVD API key')
         +K.acts(btn(W.busy?'Saving…':'Save key securely','sw:nvd','pri',W.busy))
-        +'<div class="shMsg '+(on?'good':'')+'" role="status">'+esc(on?'An NVD API key is saved on this server.':VULN.state==='ok'?'No NVD API key is saved yet.':'Checking…')+'</div>'+msgHtml('nvd');
+        +'<div class="shMsg '+(on?'good':'')+'" role="status">'+esc(on?'An NVD API key is saved on this server.':VULN.state==='ok'?'No NVD API key is saved yet.':'Checking…')+'</div>'+msgHtml('nvd')
+        +'<h3 class="vcovH3">VulnCheck token (optional)</h3><p class="opLead">Scanning works without it and uses the CVE List and CISA data for free. A free VulnCheck community token adds VulnCheck NVD++, which covers advisories NVD has not analysed yet. Create a free account at vulncheck.com and open its API tokens. The token is stored encrypted and never shown again.</p>'
+        +swField('VulnCheck token','swVck','password',vck?'A token is saved. Paste a new one to replace it.':'Paste your VulnCheck token (optional)')
+        +K.acts(btn(W.busy?'Saving…':'Save token securely','sw:vck','',W.busy))
+        +'<div class="shMsg '+(vck?'good':'')+'" role="status">'+esc(vck?'A VulnCheck token is saved on this server.':VULN.state==='ok'?'No VulnCheck token is saved. That is fine.':'Checking…')+'</div>'+msgHtml('vck');
     }
     if(s.id==='company'){
       W.v.swCo=W.v.swCo!==undefined?W.v.swCo:(cfgVal('Branding.ClientName')||'');
@@ -34031,6 +34107,19 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
           if(r.cancelled)throw new Error('Cancelled.');
           W.v.swNvd='';VULN.reload();CS.res.reload();settle('nvd',true,'The key was stored encrypted on the server.');
         },function(e){settle('nvd',false,'Saving the key failed: '+((e&&e.message)||'unknown error'));});
+        return;
+      }
+      case 'vck':{
+        var tk=String(W.v.swVck||'').trim();
+        if(!tk){W.msg.vck={t:'Paste a token first, or skip this. Scanning works without one.',c:'bad'};V.render();return;}
+        W.busy=true;V.render();
+        api.send('/api/admin/vulnerability-scanning/vulncheck-token',{body:{token:tk}}).then(function(r){
+          if(r.cancelled)throw new Error('Cancelled.');
+          var b=(r&&r.body)||{};
+          W.v.swVck='';VULN.reload();CS.res.reload();
+          if(b.verified===false)settle('vck',false,'The token was stored encrypted, but it did not check out. '+(b.reason||''));
+          else settle('vck',true,'The token was stored encrypted on the server and checked against VulnCheck.');
+        },function(e){settle('vck',false,'Saving the token failed: '+((e&&e.message)||'unknown error'));});
         return;
       }
       case 'backup':{
@@ -35203,7 +35292,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     if(kind==='dep'&&A.phase==='form'){runDep();return;}
     V.act('open:sysact='+kind);
   }
-  M.ui=UI;M.tz={file:null,sha:''};M.gu={ref:''};M.bk={pass:''};M.rs={file:null,pass:'',appr:''};M.nvd={key:'',msg:null,busy:false};
+  M.ui=UI;M.tz={file:null,sha:''};M.gu={ref:''};M.bk={pass:''};M.rs={file:null,pass:'',appr:''};M.nvd={key:'',msg:null,busy:false};M.vck={token:'',msg:null,busy:false};
 
   /* ----- NVD key ----- */
   X.modals.nvd=function(){
@@ -35212,6 +35301,24 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       +fld('nvd.key','NVD API key',{type:'password',ph:'Paste your free NVD API key to store it securely'})+'</div>'+st(m.msg)
       +'<div class="acts"><button type="button" class="btn2 pri" data-act="sys:nvdsave">Save key securely</button><button type="button" class="btn2" data-act="close:1">Close</button></div>');
   };
+  /* ----- VulnCheck NVD++ token ----- */
+  X.modals.vck=function(){
+    var m=M.vck;
+    return mbox('VulnCheck token','<span class="chip">Optional · stored encrypted</span>','<p class="sbLede">Optional. A free VulnCheck community token lets the scan use <b>VulnCheck NVD++</b> for advisories NVD has not yet analysed. Get one by creating a free account at vulncheck.com and opening its API tokens. Stored <b>encrypted</b> on the server, never written into this config and never shown again. Scanning works without it. Data from this source is labelled VulnCheck NVD++.</p><div class="fgrid sbOne">'
+      +fld('vck.token','VulnCheck token',{type:'password',ph:'Paste your VulnCheck community token to store it securely'})+'</div>'+st(m.msg)
+      +'<div class="acts"><button type="button" class="btn2 pri" data-act="sys:vcksave">Save token securely</button><button type="button" class="btn2" data-act="close:1">Close</button></div>');
+  };
+  function saveVck(){
+    var m=M.vck,token=String(m.token||'').trim();
+    if(!token){m.msg={t:'Enter a token to store, or leave it blank to keep the current one.',c:''};V.render();return;}
+    m.msg={t:'Saving and checking…',c:''};V.render();
+    api.send('/api/admin/vulnerability-scanning/vulncheck-token',{body:{token:token}}).then(function(r){
+      var b=(r&&r.body)||{};
+      m.token='';
+      m.msg=b.verified===false?{t:'Token stored encrypted, but it did not check out. '+(b.reason||''),c:'bad'}:{t:'VulnCheck token stored encrypted on the server and checked against VulnCheck. It was not written into the config.',c:'good'};
+      vulnStatus.reload();
+    },function(e){m.msg={t:'Saving the token failed: '+why(e),c:'bad'};}).then(function(){V.render();});
+  }
   function saveNvd(){
     var m=M.nvd,key=String(m.key||'').trim();
     if(!key){m.msg={t:'Enter a key to store, or leave it blank to keep the current one.',c:''};V.render();return;}
@@ -35284,6 +35391,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       case 'retry':toForm();break;
       case 'reload':location.reload();break;
       case 'nvdsave':saveNvd();break;
+      case 'vcksave':saveVck();break;
       case 'disc':runDisc();break;
       case 'capp':reviewCand(i,'approve');break;
       case 'crej':reviewCand(i,'reject');break;
@@ -36909,7 +37017,12 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     var idn=kb.identity||{},un=idn.unresolved||[],oos=idn.outOfScope||[];
     var f={products:n(c.products),identified:n(c.identified),auto:(c.identified_auto==null?null:n(c.identified_auto)),curated:n(c.identified_curated),pending:n(c.pending_identity),unmapped:n(c.unmapped),assessed:n(c.assessed),oos:n(c.out_of_scope),
       unresolved:un,outOfScope:oos,headline:kb.headline||'',cases:(kb.unresolved&&kb.unresolved.byReason)||null};
-    f.decision=f.unmapped;
+    /* A product with no close match anywhere in NVD is not tracked by any public source: there is nothing to decide, so it is
+       counted and shown apart from the products that have a plausible match waiting for a person to approve. */
+    f.untracked=un.filter(function(u){return !u.bestGuess;});
+    f.toDecide=un.filter(function(u){return !!u.bestGuess;});
+    f.notTracked=f.untracked.length;
+    f.decision=Math.max(0,f.unmapped-f.notTracked);
     return f;
   }
   function scanOn(d){return !!(d&&(d.linuxMacEnabled||d.windowsEnabled||d.thirdPartyEnabled));}
@@ -36920,10 +37033,10 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     if(r.state!=='ok')return '';
     var d=r.data||{},f=figures(d);
     if(!scanOn(d)||!f||f.products===0)return '';
-    return f.decision||f.pending||f.assessed<f.products?'warn':'ok';
+    return f.decision||f.pending||f.assessed+f.notTracked<f.products?'warn':'ok';
   }
   function line(f){
-    return plural(f.products,'product')+' seen · '+f.assessed+' assessed · '+f.decision+' need'+(f.decision===1?'s':'')+' a decision · '+f.oos+' out of scope (drivers, SDK parts)';
+    return plural(f.products,'product')+' seen · '+f.assessed+' assessed · '+f.decision+' need'+(f.decision===1?'s':'')+' a decision'+(f.notTracked?' · '+f.notTracked+' not tracked by any public source':'')+' · '+f.oos+' out of scope (drivers, SDK parts)';
   }
   function auto(f){
     if(!f.products)return '';
@@ -36931,11 +37044,13 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     if(f.auto==null)s='EndpointOps identified '+f.identified+' of '+f.products+' products on its own, with no one mapping them by hand.';
     else s='EndpointOps identified '+f.auto+' of '+f.products+' products on its own'+(f.curated?'; '+f.curated+' you mapped by hand.':', with no one mapping them by hand.');
     if(f.pending)s+=' '+plural(f.pending,'product is','products are')+' still being identified and retried automatically.';
-    if(f.decision)s+=' '+(f.decision===1?'One product is':f.decision+' products are')+' left that it could not identify; they are listed below with the reason.';
-    else if(!f.pending)s+=' Nothing needs you.';
+    if(f.decision)s+=' '+(f.decision===1?'One product has':f.decision+' products have')+' a possible match waiting for your approval; they are listed below with the reason.';
+    if(f.notTracked)s+=' '+(f.notTracked===1?'One product is':f.notTracked+' products are')+' not tracked by any public vulnerability source, so there is nothing to assess it against.';
+    if(!f.decision&&!f.pending)s+=' Nothing needs you.';
     return s;
   }
   var OOS='Out of scope means software that is not a product with advisories of its own: device drivers, runtimes, SDK and redistributable parts and other system components. EndpointOps leaves them out on purpose, so they never show as unassessed and are not hiding risk. Anything with an advisory of its own is still checked.';
+  var UNTRACKED='No vulnerability source lists these products, so no advisory can be matched to them. This is not a clean result and not a failure: nothing public exists to check them against. If you rely on one, add a curated row with its CPE vendor and product in the scanner settings, or keep it updated from the vendor.';
   var SCANSET={label:'Open scanner settings',act:'scanset:1'};
   function when(t){return t?String(t).replace('T',' ').slice(0,16):'';}
   /* One row per product. Narrow columns: what to do sits under why, so the action is always on screen, even at 1360px. */
@@ -36956,6 +37071,20 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     if(err)s+=' The last refresh attempt'+(k.LastAttemptAt?' ('+when(k.LastAttemptAt)+')':'')+' failed: '+err+' '+(cnt?'The earlier catalogue is still in use. ':'')+KEVFIX;
     else if(!cnt)s+=' It downloads on its schedule (daily), or use Refresh KEV now.';
     return '<p class="vcovKev '+(err||!cnt?'warn':'')+'" data-vcov-kev="1">'+esc(s)+' <button type="button" class="btn2 sm" data-act="vcovrun:kev-refresh"'+runBusy(d,'kev-refresh')+'>Refresh KEV now</button></p>';
+  }
+  var SRCFIX='The server reads these from raw.githubusercontent.com (the public CVE List). Check it can reach that address, then run the scan again. Until then those advisories are decided from NVD data alone, and any NVD cannot settle stay open, never clean.';
+  /* The other sources of affected-version data: what was read, and why a read failed with a next step. */
+  function sourcesLine(d){
+    var o=d&&d.otherSources;
+    if(!o)return '';
+    if(!o.enabled)return '<p class="vcovKev" data-vcov-src="1">Other sources of affected versions (vendor and CISA data in the CVE List) are switched off, so advisories NVD cannot settle stay open.</p>';
+    var rows=o.sources||[],read=0,ok=0,bad=0,newest='';
+    rows.forEach(function(r){read+=n(r.read);ok+=n(r.ok);bad+=n(r.errors);if(r.newest&&r.newest>newest)newest=r.newest;});
+    var vcl=o.vulncheck?' VulnCheck NVD++ is on (data from VulnCheck NVD++, vulncheck.com).':'';
+    var s=read?'Other sources of affected versions (vendor and CISA data in the CVE List): '+plural(read,'advisory','advisories')+' read, '+ok+' answered'+(newest?', last read '+when(newest):'')+'.':'Other sources of affected versions (vendor and CISA data in the CVE List): nothing needed reading yet. They are read for advisories NVD cannot settle.';
+    s+=vcl;
+    if(bad)s+=' '+plural(bad,'read')+' failed. '+SRCFIX+(o.vulncheck?' For VulnCheck, a refused token is replaced in Settings, Vulnerability scanning, Set VulnCheck token.':'');
+    return '<p class="vcovKev '+(bad?'warn':'')+'" data-vcov-src="1">'+esc(s)+'</p>';
   }
   function runOf(d,t){return (d&&d.runs&&d.runs[t])||null;}
   function active(r){return !!r&&(r.State==='queued'||r.State==='running');}
@@ -37010,19 +37139,24 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     var t=tone(r),head='<div class="vcovHead"><span class="vcovDot '+t+'" aria-hidden="true"></span><p class="vcovLine" role="status"><b>'+esc(line(f))+'</b></p></div>';
     var expl='<details class="ktMore"><summary>What does out of scope mean?</summary><p class="mut vcovExp">'+esc(OOS)+'</p></details>';
     var dh=head+expl+(auto(f)?'<p class="vcovAuto" data-vcov-auto="1">'+esc(auto(f))+'</p>':'');
-    if(f.unresolved.length){
-      dh+='<h3 class="vcovH3">Products that need a decision ('+f.unresolved.length+(f.decision>f.unresolved.length?' of '+f.decision:'')+')</h3>'
+    if(f.toDecide.length){
+      dh+='<h3 class="vcovH3">Products that need a decision ('+f.toDecide.length+(f.decision>f.toDecide.length?' of '+f.decision:'')+')</h3>'
         +'<div class="tblBox"><table class="tbl vcovTbl"><caption class="srOnly">Products EndpointOps could not identify</caption><thead><tr><th scope="col">Product</th><th scope="col">Closest match</th><th scope="col">Why not identified, and what to do</th><th scope="col"><span class="srOnly">Action</span></th></tr></thead><tbody>'
-        +f.unresolved.map(unresolvedRow).join('')+'</tbody></table></div>';
+        +f.toDecide.map(unresolvedRow).join('')+'</tbody></table></div>';
     }else if(f.decision||f.pending){
       dh+='<p class="mut">The reason for each product is not in this status read. '+(f.pending?'Products still being identified are retried automatically. ':'')+'Open the scanner settings to review them.</p><div class="vcovActs"><button type="button" class="btn2 sm" data-act="scanset:1">'+esc(SCANSET.label)+'</button></div>';
+    }
+    if(f.untracked.length){
+      dh+='<details class="vcovOos" data-vcov-untracked="1"><summary>Not tracked by any public source ('+f.notTracked+(f.unmapped-f.decision>f.notTracked?' shown':'')+')</summary><p class="mut vcovExp">'+esc(UNTRACKED)+'</p><ul>'
+        +f.untracked.slice(0,50).map(function(u){return '<li><b>'+esc(u.name||'Unnamed product')+'</b>'+(u.version?' <span class="mut mono">'+esc(u.version)+'</span>':'')+' <span class="mut">'+esc([u.publisher||'Not reported',u.endpoints!=null&&u.endpoints!==''?plural(n(u.endpoints),'endpoint'):''].filter(Boolean).join(' · '))+'</span> <button type="button" class="btn2 sm" data-act="vcovmap:'+encodeURIComponent(u.name||'')+'" aria-label="Map '+esc(u.name||'this product')+' by hand: opens the scanner settings on this product">Map by hand…</button></li>';}).join('')
+        +(f.untracked.length>50?'<li class="mut">and '+(f.untracked.length-50)+' more</li>':'')+'</ul></details>';
     }
     var ch=head;
     if(f.oos&&f.outOfScope.length){
       ch+='<details class="vcovOos"><summary>Show what is out of scope ('+f.oos+')</summary><ul>'+f.outOfScope.slice(0,25).map(function(o){return '<li>'+esc(o.name||'')+(o.cause?' <span class="mut">'+esc(o.cause)+'</span>':'')+'</li>';}).join('')
         +(f.outOfScope.length>25?'<li class="mut">and '+(f.outOfScope.length-25)+' more</li>':'')+'</ul></details>';
     }
-    ch+=runBlock(d)+kevLine(d);poll(d);
+    ch+=runBlock(d)+kevLine(d)+sourcesLine(d);poll(d);
     var csub=active(sc)?'Scan in progress':k.LastResult==='failed'?'Known-exploited catalogue refresh failed':!n(k.Entries)?'Known-exploited catalogue not downloaded':f.assessed+' of '+f.products+' products assessed',
       cstate=active(sc)?'off':kevBad?'warn':t==='ok'?'good':t==='warn'?'warn':'off';
     var dsub=f.decision?'EndpointOps could not identify '+f.decision+' product'+(f.decision===1?'':'s'):f.pending?plural(f.pending,'product is','products are')+' still being identified':'Nothing needs you';

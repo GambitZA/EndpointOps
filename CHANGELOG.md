@@ -2,6 +2,22 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.21 - More accurate vulnerability matching
+
+**Patching now explains itself.** With Conform, an endpoint's Vulnerabilities tab now says whether patching will fix its findings: patching off (with Turn on patching and Create a policy), on and waiting for the next run (naming any N-1 delay), or the endpoint has gone silent.
+
+**Optional VulnCheck token.** Add a free VulnCheck community token under Settings, Vulnerability scanning, or in the setup wizard, and the scan also uses VulnCheck NVD++ for advisories NVD has not analysed. The token is stored encrypted and never shown again. Scanning works without it.
+
+**The fix shown is the fix for that endpoint.** A finding now shows the update that fixes the version installed on that endpoint. Before, a product that is serviced in several branches (.NET 8, 9 and 10, for example) could show another branch's fix, such as 8.0.32 for a 10.0 install. A finding with no fix published for its own branch now says there is none, instead of suggesting a different branch.
+
+**Fewer advisories left undecided.** NVD writes some old versions with words after the number (VLC 0.4.3-ac3). One of those used to leave a whole advisory open as "version cannot be read". The numbers at the front now decide it whenever they differ from the installed version; an advisory stays open only when the words after the number would change the answer.
+
+**A second source for what NVD cannot settle.** Where NVD gives no usable version range, Core now reads the vendor's own statement and the data CISA adds from the public CVE List, for those advisories only, and uses it to decide. If sources disagree, the vendor's record wins and the disagreement is kept. The Vulnerabilities coverage tile shows how many advisories were read and why a read failed. This needs no key. Set `VulnerabilityScanning.KnowledgeBase.OtherSources` to `false` to switch it off.
+
+**Products no source tracks are listed apart.** Software that NVD has no record of is no longer counted as waiting for a decision. It is listed under "Not tracked by any public source", with a button to map it by hand if you rely on it.
+
+**Core Status graphs say why they are empty.** If the recorder timer is not installed or not running, the graph says so and gives the command to fix it, instead of saying a sample is recorded every minute.
+
 ## v26.12.20 - Policy exceptions, calmer motion and Core Status detail
 
 *20 December 2026*

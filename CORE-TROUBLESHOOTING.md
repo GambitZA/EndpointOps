@@ -565,6 +565,18 @@ git push origin v<version>
 
 **Fix.** Fill in the trust file with the release signer's key.
 
+### Core Status says other sources of affected versions could not be read
+
+**Cause.** For advisories where NVD gives no usable version range, Core reads the vendor's own record from the public CVE List at `raw.githubusercontent.com`. The server could not reach that address (a firewall, a proxy, or no internet access).
+
+**Fix.** Allow the server to reach `raw.githubusercontent.com` over HTTPS, then use Run scan now. Until then those advisories are decided from NVD data alone, and any NVD cannot settle stay open, never marked clean. To stop reading them, set `VulnerabilityScanning.KnowledgeBase.OtherSources` to `false`.
+
+### A Core Status graph says the recorder is not installed or not running
+
+**Cause.** The graphs are drawn from samples recorded every minute by `endpointops-metrics-sample.timer`. A server updated across several releases at once can be left without the timer, because the update runs the updater already installed.
+
+**Fix.** As root: `install -m 0644 /opt/endpointops-app/Server/endpointops-metrics-sample.service /opt/endpointops-app/Server/endpointops-metrics-sample.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now endpointops-metrics-sample.timer`. If the timer is installed but stopped, only `systemctl enable --now endpointops-metrics-sample.timer` is needed. A graph appears a few minutes later.
+
 ### Saving a Wazuh API token or NVD API key from the Core fails
 
 **Cause.** On a server installed before this was corrected, `/etc/endpointops/secrets` is mode `0750`. The web service writes a new secret file there each time you paste a token or key, so it needs write access. "Update from git" does not change install-time permissions.
@@ -888,6 +900,18 @@ The sync does nothing unless `ThirdPartyWindowsApps.Enabled` is `true` and the e
 **Cause.** A request failed. The cached ranges stay as they were and the error is recorded, so the product keeps matching against what it holds. The next run tries again. The log line names the product and the HTTP status. NVD limits clients without an API key to a few requests per 30 seconds.
 
 **Fix.** Add an NVD API key in the scanner settings. It raises the limit and shortens the pause between requests.
+
+### VulnCheck NVD++ shows as refused or unreachable
+
+**Cause.** VulnCheck answered 401 or 403 (the token is wrong, expired or revoked), or the server could not reach api.vulncheck.com (a proxy or firewall).
+
+**Fix.** In Settings, Vulnerability scanning, choose Set VulnCheck token and paste a current free community token from vulncheck.com. If it is stored but still unreachable, allow outbound HTTPS to api.vulncheck.com. Scanning keeps working without it; the CVE List and CISA sources still apply.
+
+### An endpoint's vulnerabilities are not clearing
+
+**Cause.** With Conform, patching fixes findings. The card on the endpoint's Vulnerabilities tab names why one is waiting: patching is off, the N-1 rule is holding the update, or the endpoint has gone silent. An app that is not in WinGet, is pinned, or is excluded by a scoped rule is never patched by the patch run.
+
+**Fix.** Turn on patching in Update options, or create a policy for that app. Findings clear on the scan after the next patch run.
 
 ### What an unresolved case means
 

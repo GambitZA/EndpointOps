@@ -38,7 +38,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "26.12.20"
+VERSION = "26.12.21"
 # Mirrors the privileged helper's PACKAGE_NAME_RE. Package names come from the server-pushed compliance
 # catalog and go straight into argv, so a leading '-' is rejected: apt/dnf/zypper would read it as a flag.
 PACKAGE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]*$")

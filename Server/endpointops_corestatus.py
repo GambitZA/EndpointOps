@@ -62,9 +62,21 @@ EVENT_HELP: List[Dict[str, Any]] = [
     {"Match": re.compile(r"Cache node '[^']*' has no pinned TLS certificate"),
      "Cause": "Core will not talk to a cache node until it has recorded that node's certificate, so every request to it is refused.",
      "Next": "Open the proxy and cache setup, choose the node, and run Fetch & pin now.", "Page": "updateproxycache"},
+    {"Match": re.compile(r"cache node setup needed \(node-not-pinned\)"),
+     "Cause": "Core will not talk to a cache node until it has recorded that node's certificate, so every request to it is refused.",
+     "Next": "Open the proxy and cache setup, choose the node, and run Fetch & pin now.", "Page": "updateproxycache"},
     {"Match": re.compile(r"Invalid or missing CSRF token"),
      "Cause": "The page sent a request with a security token the server no longer accepts, usually because the sign-in session expired or the server restarted while the page stayed open.",
      "Next": "Reload the page and sign in again. If it keeps happening after a reload, copy this line and report it.", "Page": ""},
+    {"Match": re.compile(r"/auth/oidc/start rejected: SSO/OIDC is not configured"),
+     "Cause": "Someone opened the single sign-on address, but single sign-on is not set up on this server, so the request was turned away. Nothing is broken.",
+     "Next": "If you want single sign-on, set it up in the sign-in settings. Otherwise ignore this, or remove the sign-in link or bookmark that points at it.", "Page": ""},
+    {"Match": re.compile(r"/api/admin/proxy-cache/node failed: A proxy/cache node named '[^']*' already exists"),
+     "Cause": "An attempt to add a cache node was refused because a node with that name is already in the list. The existing node is unchanged.",
+     "Next": "Open the proxy and cache setup. Use the existing node, or choose a different name for the new one.", "Page": "updateproxycache"},
+    {"Match": re.compile(r"/api/admin/conform/trust-pin/request refused: .*Operation is not present in root-owned allowlist: conform-policy-trust-pin"),
+     "Cause": "This server's list of allowed privileged actions was written by an older install and does not include the Conform trust-pin action, so the signing-key request was refused and nothing was changed.",
+     "Next": "As root, run the installer again, or add \"conform-policy-trust-pin\": {\"Enabled\": true} under \"Operations\" in /etc/endpointops-privileged/operation-allowlist.json and restart endpointops-queue-signer.service. Then repeat the Signing key step.", "Page": ""},
 ]
 RANK = {"fail": 0, "unknown": 1, "warn": 2, "pass": 3, "off": 4}
 HEADLINE = {

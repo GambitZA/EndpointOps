@@ -388,6 +388,39 @@ SCHEMA_STATEMENTS = [
     """,
     "CREATE INDEX IF NOT EXISTS idx_vuln_kb_ranges_product ON vuln_kb_ranges(cpe_vendor, cpe_product)",
     "CREATE INDEX IF NOT EXISTS idx_vuln_kb_ranges_cve ON vuln_kb_ranges(cve_id, cpe_vendor, cpe_product)",
+    # Affected-version ranges read from a source other than NVD (the CVE record's own vendor-written data, CISA's added data),
+    # kept apart from vuln_kb_ranges so a refresh of either never rewrites the other. source names where a row came from.
+    """
+    CREATE TABLE IF NOT EXISTS vuln_source_ranges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cve_id TEXT NOT NULL,
+        cpe_vendor TEXT NOT NULL,
+        cpe_product TEXT NOT NULL,
+        source TEXT NOT NULL,
+        criteria TEXT NOT NULL DEFAULT '',
+        exact_version TEXT NOT NULL DEFAULT '',
+        start_including TEXT NOT NULL DEFAULT '',
+        start_excluding TEXT NOT NULL DEFAULT '',
+        end_including TEXT NOT NULL DEFAULT '',
+        end_excluding TEXT NOT NULL DEFAULT '',
+        component_hint TEXT NOT NULL DEFAULT '',
+        node_operator TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_vuln_source_ranges_product ON vuln_source_ranges(cpe_vendor, cpe_product)",
+    "CREATE INDEX IF NOT EXISTS idx_vuln_source_ranges_cve ON vuln_source_ranges(cve_id, source)",
+    # One row per (CVE, source): when it was last read and what came back, so an absent record is not asked for again every run
+    # and a failed read is retried sooner than a good one is refreshed. status: ok | absent | error.
+    """
+    CREATE TABLE IF NOT EXISTS vuln_source_fetch (
+        cve_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        status TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (cve_id, source)
+    )
+    """,
     # One row per (domain, subject, target): a failure or gap the engine is working. Generic across domains.
     # state moves open -> resolving -> resolved | exhausted; nothing in here is ever counted as a pass or as a failure on its own.
     """
@@ -717,6 +750,7 @@ DESIRED_STATE_POLICIES_ADDED_COLUMNS = [
 # Same idempotent-migration pattern for vulnerability_findings; candidate versions are per (endpoint, package).
 VULNERABILITY_FINDINGS_ADDED_COLUMNS = [
     ("candidate_version", "TEXT"),
+    ("fixed_version", "TEXT"),
 ]
 
 # The identity the engine resolved for each software product, and why. identity_status is one of: curated (an administrator's
@@ -2604,16 +2638,17 @@ def replace_vulnerability_findings_for_endpoint(paths: Dict[str, Path], endpoint
             keep_keys.add((package_name, vuln_id))
             conn.execute(
                 """
-                INSERT INTO vulnerability_findings (endpoint_identity, package_name, package_version, ecosystem, vuln_id, scan_run_id, first_seen_at, last_seen_at, candidate_version)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO vulnerability_findings (endpoint_identity, package_name, package_version, ecosystem, vuln_id, scan_run_id, first_seen_at, last_seen_at, candidate_version, fixed_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(endpoint_identity, package_name, vuln_id) DO UPDATE SET
                     package_version = excluded.package_version,
                     ecosystem = excluded.ecosystem,
                     scan_run_id = excluded.scan_run_id,
                     last_seen_at = excluded.last_seen_at,
-                    candidate_version = excluded.candidate_version
+                    candidate_version = excluded.candidate_version,
+                    fixed_version = excluded.fixed_version
                 """,
-                (endpoint_identity, package_name, str(f.get("package_version") or "").strip(), str(f.get("ecosystem") or "").strip(), vuln_id, scan_run_id, seen_at, seen_at, str(f.get("candidate_version") or "").strip() or None),
+                (endpoint_identity, package_name, str(f.get("package_version") or "").strip(), str(f.get("ecosystem") or "").strip(), vuln_id, scan_run_id, seen_at, seen_at, str(f.get("candidate_version") or "").strip() or None, str(f.get("fixed_version") or "").strip() or None),
             )
         existing = conn.execute(
             "SELECT package_name, vuln_id FROM vulnerability_findings WHERE endpoint_identity = ?",
@@ -2651,16 +2686,17 @@ def replace_vulnerability_findings_for_endpoint_ecosystem_prefix(paths: Dict[str
             keep_keys.add((package_name, vuln_id))
             conn.execute(
                 """
-                INSERT INTO vulnerability_findings (endpoint_identity, package_name, package_version, ecosystem, vuln_id, scan_run_id, first_seen_at, last_seen_at, candidate_version)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO vulnerability_findings (endpoint_identity, package_name, package_version, ecosystem, vuln_id, scan_run_id, first_seen_at, last_seen_at, candidate_version, fixed_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(endpoint_identity, package_name, vuln_id) DO UPDATE SET
                     package_version = excluded.package_version,
                     ecosystem = excluded.ecosystem,
                     scan_run_id = excluded.scan_run_id,
                     last_seen_at = excluded.last_seen_at,
-                    candidate_version = excluded.candidate_version
+                    candidate_version = excluded.candidate_version,
+                    fixed_version = excluded.fixed_version
                 """,
-                (endpoint_identity, package_name, str(f.get("package_version") or "").strip(), str(f.get("ecosystem") or "").strip(), vuln_id, scan_run_id, seen_at, seen_at, str(f.get("candidate_version") or "").strip() or None),
+                (endpoint_identity, package_name, str(f.get("package_version") or "").strip(), str(f.get("ecosystem") or "").strip(), vuln_id, scan_run_id, seen_at, seen_at, str(f.get("candidate_version") or "").strip() or None, str(f.get("fixed_version") or "").strip() or None),
             )
         existing = conn.execute(
             "SELECT package_name, vuln_id FROM vulnerability_findings WHERE endpoint_identity = ? AND ecosystem LIKE ?",
@@ -2754,7 +2790,7 @@ def query_vulnerability_findings(paths: Dict[str, Path], endpoint_identity: Opti
         rows = conn.execute(
             f"""
             SELECT f.endpoint_identity, f.package_name, f.package_version, f.ecosystem, f.vuln_id,
-                   f.first_seen_at, f.last_seen_at, f.candidate_version,
+                   f.first_seen_at, f.last_seen_at, f.candidate_version, f.fixed_version,
                    d.cve_id, d.severity, d.severity_label, d.severity_score, d.summary, d.references_json,
                    d.fixed_versions_json
             FROM vulnerability_findings f
@@ -2765,7 +2801,18 @@ def query_vulnerability_findings(paths: Dict[str, Path], endpoint_identity: Opti
             """,
             params,
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_with_finding_fix(dict(r)) for r in rows]
+
+
+def _with_finding_fix(row: Dict[str, Any]) -> Dict[str, Any]:
+    """The fix shown for a finding. An NVD finding's fixed version is the one decided for this endpoint's installed
+    version, stored on the finding; the per-advisory value in vulnerability_details covers every release branch of the
+    product at once (a .NET 8 fix is not a fix for a .NET 10 install), so it is never used for an NVD finding."""
+    ecosystem = str(row.get("ecosystem") or "")
+    if ecosystem.startswith("NVD:"):
+        own = str(row.get("fixed_version") or "").strip()
+        row["fixed_versions_json"] = json.dumps({ecosystem: own}) if own else "{}"
+    return row
 
 
 # Severity ranking shared by the ORDER BY/WHERE clauses below: ranks by severity_label via CASE, never severity_score, because
@@ -2820,7 +2867,27 @@ def query_vulnerabilities_by_cve(paths: Dict[str, Path], min_severity: Optional[
             """,
             params,
         ).fetchall()
-        return [dict(r) for r in rows]
+        own = conn.execute(
+            "SELECT vuln_id, ecosystem, fixed_version FROM vulnerability_findings WHERE ecosystem LIKE 'NVD:%' GROUP BY vuln_id, ecosystem, fixed_version"
+        ).fetchall()
+    own_fixes: Dict[str, List[Tuple[str, str]]] = {}
+    for r in own:
+        own_fixes.setdefault(r["vuln_id"], []).append((r["ecosystem"], str(r["fixed_version"] or "").strip()))
+    out = []
+    for r in rows:
+        row = dict(r)
+        if row["vuln_id"] in own_fixes:
+            try:
+                merged = json.loads(row.get("fixed_versions_json") or "{}")
+            except ValueError:
+                merged = {}
+            merged = {k: v for k, v in merged.items() if not str(k).startswith("NVD:")} if isinstance(merged, dict) else {}
+            for n, (ecosystem, fixed) in enumerate(sorted(own_fixes[row["vuln_id"]])):
+                if fixed:
+                    merged[f"{ecosystem}#{n}"] = fixed
+            row["fixed_versions_json"] = json.dumps(merged)
+        out.append(row)
+    return out
 
 
 _VULN_COUNTS_BY_GROUP_COLUMNS = {"endpoint": "f.endpoint_identity", "package": "f.package_name"}
@@ -3990,6 +4057,68 @@ def list_vuln_kb_ranges(paths: Dict[str, Path], cpe_vendor: str, cpe_product: st
             row["description"] = descriptions.get(r["cve_id"], "")
             grouped.setdefault(r["cve_id"], []).append(row)
     return grouped
+
+
+SOURCE_NAMES = ("vendor", "cve5-cna", "cve5-adp", "vulncheck")
+
+
+def store_vuln_source_result(paths: Dict[str, Path], cve_id: str, fetch_key: str, status: str, cpe_vendor: str, cpe_product: str,
+                             rows_by_source: Dict[str, List[Dict[str, Any]]], detail: str = "", sources: Tuple[str, ...] = ()) -> None:
+    """Replaces what one read holds for one CVE and one product and records it under fetch_key. sources names the rows that
+    read owns (default: all of them); other reads' rows are left alone. An error keeps the previous rows."""
+    cve_id, fetch_key, cpe_vendor, cpe_product = _clean(cve_id), _clean(fetch_key), _clean(cpe_vendor), _clean(cpe_product)
+    if not cve_id or not fetch_key:
+        return
+    owned = tuple(sources) or SOURCE_NAMES
+    with get_connection(paths) as conn:
+        if status != "error":
+            conn.execute("DELETE FROM vuln_source_ranges WHERE cve_id = ? AND cpe_vendor = ? AND cpe_product = ? AND source IN (%s)"
+                         % ",".join("?" for _ in owned), (cve_id, cpe_vendor, cpe_product, *owned))
+            for source, rows in rows_by_source.items():
+                for row in rows:
+                    conn.execute(
+                        "INSERT INTO vuln_source_ranges (cve_id, cpe_vendor, cpe_product, source, criteria, exact_version, start_including, start_excluding, "
+                        "end_including, end_excluding, component_hint, node_operator) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (cve_id, cpe_vendor, cpe_product, _clean(source), str(row.get("criteria") or ""), str(row.get("exact_version") or ""),
+                         str(row.get("start_including") or ""), str(row.get("start_excluding") or ""), str(row.get("end_including") or ""),
+                         str(row.get("end_excluding") or ""), str(row.get("component_hint") or ""), str(row.get("node_operator") or "")))
+        conn.execute(
+            "INSERT INTO vuln_source_fetch (cve_id, source, status, fetched_at, detail) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(cve_id, source) DO UPDATE SET status = excluded.status, fetched_at = excluded.fetched_at, detail = excluded.detail",
+            (cve_id, fetch_key, status, now_iso(), str(detail or "")[:300]))
+
+
+def vuln_source_fetch_state(paths: Dict[str, Path], fetch_key: str) -> Dict[str, Dict[str, str]]:
+    with get_connection(paths) as conn:
+        return {r["cve_id"]: {"status": r["status"], "fetched_at": r["fetched_at"]}
+                for r in conn.execute("SELECT cve_id, status, fetched_at FROM vuln_source_fetch WHERE source = ?", (_clean(fetch_key),)).fetchall()}
+
+
+def list_vuln_source_ranges(paths: Dict[str, Path], cpe_vendor: str, cpe_product: str) -> Dict[str, Dict[str, List[Dict[str, Any]]]]:
+    """Ranges from sources other than NVD for one product: {cve_id: {source: [range, ...]}}."""
+    cpe_vendor, cpe_product = _clean(cpe_vendor), _clean(cpe_product)
+    grouped: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+    with get_connection(paths) as conn:
+        for r in conn.execute("SELECT * FROM vuln_source_ranges WHERE cpe_vendor = ? AND cpe_product = ? ORDER BY id", (cpe_vendor, cpe_product)).fetchall():
+            row = dict(r)
+            row.setdefault("cpe_product", cpe_product)
+            grouped.setdefault(r["cve_id"], {}).setdefault(r["source"], []).append(row)
+    return grouped
+
+
+def vuln_source_summary(paths: Dict[str, Path]) -> List[Dict[str, Any]]:
+    """Per source: how many CVE reads, how many succeeded or failed, and the newest read, for Core Status. A fetch key is
+    '<source>|<vendor>|<product>'; the summary groups on the part before the first bar."""
+    totals: Dict[str, Dict[str, Any]] = {}
+    with get_connection(paths) as conn:
+        for r in conn.execute("SELECT source, status, fetched_at FROM vuln_source_fetch").fetchall():
+            name = str(r["source"]).split("|", 1)[0]
+            t = totals.setdefault(name, {"source": name, "read": 0, "ok": 0, "errors": 0, "newest": ""})
+            t["read"] += 1
+            t["ok"] += 1 if r["status"] == "ok" else 0
+            t["errors"] += 1 if r["status"] == "error" else 0
+            t["newest"] = max(t["newest"], str(r["fetched_at"] or ""))
+    return [totals[k] for k in sorted(totals)]
 
 
 def replace_resolution_cases(paths: Dict[str, Path], domain: str, subject: str, scan_run_id: str, cases: List[Dict[str, Any]], target_prefix: str = "") -> Dict[str, int]:

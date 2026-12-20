@@ -280,7 +280,7 @@ data={
     'TrustedCodesignIdentities':cfg_value('TrustedCodesignIdentities', []),
     # Carried at install so the first self-update enforces the manifest freshness floor.
     'MaxManifestAgeDays':int(cfg_value('MaxManifestAgeDays', 0) or 0),
-    'AgentPackageVersion':'26.12.20',
+    'AgentPackageVersion':'26.12.21',
 }
 # Carried through untouched: the sealed values stay valid across a re-install.
 for _carry in ('AgentSecretEnc','AgentSecret','ClientCertificatePem','ClientCertificatePrivateKeyEnc','ClientCertificatePrivateKeyPem','AgentMtlsPort','LastAppliedPolicy'):

@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.20"
+VERSION = "26.12.21"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -77,6 +77,7 @@ import endpointops_script_scan
 import endpointops_script_library
 import endpointops_diagrams
 import endpointops_vulnkb
+import endpointops_vulnsources
 import endpointops_vulnidentity
 import endpointops_resolution_components
 import endpointops_resolution_signals
@@ -5499,6 +5500,7 @@ def vulnerability_scanning_settings(config: Dict[str, Any]) -> Dict[str, Any]:
         "windows_enabled": bool_value(vs.get("WindowsEnabled"), False),
         "windows_history_months": clamp_int(vs.get("WindowsHistoryMonths"), 24, 1, 60),
         "nvd_api_key": get_secret_from_file(vs.get("NvdApiKeyFile")),
+        "vulncheck_token": get_secret_from_file(vs.get("VulnCheckTokenFile")),
         "nvd_cache_days": clamp_int(vs.get("NvdCacheDays"), 7, 1, 90),
     }
 
@@ -5831,6 +5833,7 @@ def vuln_engine_settings(config: Dict[str, Any]) -> Dict[str, Any]:
         "mode": mode,
         "max_age_hours": float(clamp_int(kb.get("MaxAgeHours"), 24, 1, 720)),
         "max_products": clamp_int(kb.get("MaxProductsPerRun"), 100, 1, 500),
+        "other_sources": kb.get("OtherSources") is not False,
         # How many products with no local identity are looked up on the network per run; the rest continue next run.
         "identity_batch": clamp_int(kb.get("IdentityBatchSize"), 80 if get_secret_from_file(vs.get("NvdApiKeyFile")) else 25, 1, 500),
     }
@@ -5880,8 +5883,14 @@ def run_vuln_kb_cycle(config: Dict[str, Any], paths: Dict[str, Path], records: L
                 suggested_cpe_name=f"cpe:2.3:a:{guess['vendor']}:{guess['product']}", nvd_title=guess.get("title") or "",
                 match_confidence=guess.get("confidence"), status="pending")
 
+    sources_client = endpointops_vulnsources.Cve5Client(timeout=vs["timeout_seconds"]) if engine["other_sources"] else None
+    vulncheck_client = endpointops_vulnsources.VulnCheckClient(vs["vulncheck_token"], timeout=vs["timeout_seconds"]) if vs["vulncheck_token"] else None
+
+    def enrich(vendor: str, product: str) -> Dict[str, Any]:
+        return endpointops_vulnsources.enrich_product(paths, sources_client, vendor, product, vulncheck=vulncheck_client)
+
     return endpointops_vulnkb.run_kb_cycle(
-        paths, records, client, resolver,
+        paths, records, client, resolver, enrich=enrich if (sources_client or vulncheck_client) else None,
         severity_fn=cvss_severity_label_and_score, log=lambda message: log(paths, message),
         max_age_hours=engine["max_age_hours"], max_products=engine["max_products"], force_full=force_full,
         identity_budget=engine["identity_batch"], record_suggestion=record_suggestion,
@@ -6056,6 +6065,7 @@ def vulnerability_scanning_status(config: Dict[str, Any], paths: Optional[Dict[s
         "thirdPartyEnabled": tp["enabled"],
         "thirdPartyAppCount": len(tp["apps"]),
         "nvdKeyConfigured": bool(vs["nvd_api_key"]),
+        "vulncheckConfigured": bool(vs["vulncheck_token"]),
         "knowledgeBase": vulnerability_knowledge_base_status(config, paths) if paths is not None else None,
         # The last Run scan now / timer run of each job: queued, running, finished or failed with the cause.
         "runs": vulnerability_run_status(paths) if paths is not None else None,
@@ -6064,6 +6074,9 @@ def vulnerability_scanning_status(config: Dict[str, Any], paths: Optional[Dict[s
         # entry count and fetch time is what lets the UI tell them apart
         # instead of quietly implying the first.
         "kev": endpointops_datastore.kev_catalog_status(paths) if paths is not None else None,
+        # The advisories whose version ranges NVD could not settle are read from the CVE record's own vendor and CISA data.
+        # Reported so a source that cannot be reached shows as a gap with its cause, not as silence.
+        "otherSources": ({"enabled": vuln_engine_settings(config)["other_sources"], "vulncheck": bool(vs["vulncheck_token"]), "sources": endpointops_datastore.vuln_source_summary(paths)} if paths is not None else None),
         # An empty findings list is only a clean result for the endpoints that
         # were actually assessed. This names the Windows endpoints whose OS
         # could not be matched, with the reason in plain words.
@@ -7026,6 +7039,7 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                                 if sib_plan and sib_plan["source"] == "local" and sib_plan.get("decided"):
                                     plan, vendor, product = sib_plan, sib[0], sib[1]
                                     break
+                        fixed_by_cve: Dict[str, str] = {}
                         if plan["source"] == "legacy":
                             cve_ids = endpointops_datastore.get_nvd_lookup_matches(paths, vendor, product, version)
                         elif plan["source"] == "unsynced":
@@ -7039,6 +7053,7 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                             for result in plan["results"]:
                                 if result["state"] == endpointops_vulnkb.STATE_AFFECTED:
                                     cve_ids.append(result["cve_id"])
+                                    fixed_by_cve[result["cve_id"]] = str(result.get("fixed_version") or "")
                                 else:
                                     if result["reason"] == endpointops_vulnkb.REASON_COMPONENT_BUILD:
                                         settled = resolve_component_case(vendor, product, result, endpoint_identity)
@@ -7057,6 +7072,7 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                                 "package_version": version,
                                 "ecosystem": f"NVD:{vendor}:{product}",
                                 "vuln_id": cve_id,
+                                "fixed_version": fixed_by_cve.get(cve_id, ""),
                             })
                     cases[:] = endpointops_vulnkb.coalesce_cases(cases)
                     third_party_unresolved += len(cases)
@@ -8695,6 +8711,18 @@ def set_nvd_api_key(config: Dict[str, Any], paths: Dict[str, Path], key: str) ->
     key_file = str(vs.get("NvdApiKeyFile") or "").strip() or "/etc/endpointops/secrets/nvd-api-key"
     write_secret_file_encrypted(key_file, key)
     return {"ok": True, "nvdApiKeyFile": key_file, "nvdKeyConfigured": True}
+
+
+def set_vulncheck_token(config: Dict[str, Any], paths: Dict[str, Path], token: str) -> Dict[str, Any]:
+    """Persist the administrator's own VulnCheck community token to its encrypted file, the same way as the NVD key. The
+    value is never written into the config the browser round-trips and never sent back."""
+    vs = nested(config, "VulnerabilityScanning")
+    token = str(token or "").strip()
+    if not token:
+        raise ValueError("A token value is required.")
+    token_file = str(vs.get("VulnCheckTokenFile") or "").strip() or "/etc/endpointops/secrets/vulncheck-token"
+    write_secret_file_encrypted(token_file, token)
+    return {"ok": True, "vulncheckTokenFile": token_file, "vulncheckConfigured": True}
 
 
 # mimetypes does not know woff2 on every platform (it is absent on Windows and on some minimal Linux images),
@@ -10889,6 +10917,28 @@ def run_metrics_sample(config: Dict[str, Any], paths: Dict[str, Path], window_se
     return {"ok": True, "Ts": ts, "HoursRolledUp": rolled, "Pruned": pruned, "FleetError": fleet_error, "Values": values}
 
 
+METRICS_RECORDER_UNIT = "endpointops-metrics-sample.timer"
+
+
+def metrics_recorder_state(run: Any = None) -> Dict[str, str]:
+    """Whether the timer that records the history is installed and running, read without privileges. State is one of
+    running, stopped, missing or unknown (systemd not available or not readable); unknown is never reported as a fault."""
+    run = run or subprocess.run
+    try:
+        result = run(["systemctl", "show", METRICS_RECORDER_UNIT, "-p", "LoadState", "-p", "ActiveState"], capture_output=True, text=True, timeout=5)
+    except Exception:
+        return {"State": "unknown"}
+    props = {}
+    for line in str(getattr(result, "stdout", "") or "").splitlines():
+        key, _, value = line.partition("=")
+        props[key.strip()] = value.strip()
+    if not props.get("LoadState"):
+        return {"State": "unknown"}
+    if props["LoadState"] == "not-found":
+        return {"State": "missing"}
+    return {"State": "running" if props.get("ActiveState") == "active" else "stopped"}
+
+
 def metrics_history_view(config: Dict[str, Any], paths: Dict[str, Path], range_key: str, scope: str, now_ts: Optional[int] = None) -> Dict[str, Any]:
     mh = endpointops_metrichistory
     now_ts = int(time.time()) if now_ts is None else int(now_ts)
@@ -10898,6 +10948,7 @@ def metrics_history_view(config: Dict[str, Any], paths: Dict[str, Path], range_k
     out = mh.build_series(data, range_key, now_ts, scope, endpointops_datastore.METRIC_COLUMNS)
     out["ok"] = True
     out["RetentionDays"] = retention_settings(config)["metrics_history_retention_days"]
+    out["Recorder"] = metrics_recorder_state()
     return out
 
 
@@ -20146,6 +20197,17 @@ def make_handler(mode: str, config_path: Path):
                         raise ValueError("Key payload must be a JSON object.")
                     result = set_nvd_api_key(cfg, paths, body.get("key"))
                     audit_event(cfg, paths, "NVD API key set", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Success", category="Security")
+                    return self._json(result)
+                if path == "/api/admin/vulnerability-scanning/vulncheck-token":
+                    # Setting a server secret -- admin only. The token goes to its encrypted file, never into the config the
+                    # browser saves, and is checked once with a real read so a wrong one is found now.
+                    self._require_admin(user)
+                    body = self._read_json_body()
+                    if not isinstance(body, dict):
+                        raise ValueError("Token payload must be a JSON object.")
+                    result = set_vulncheck_token(cfg, paths, body.get("token"))
+                    result.update(endpointops_vulnsources.verify_vulncheck_token(str(body.get("token") or "").strip()))
+                    audit_event(cfg, paths, "VulnCheck token set", actor=str(user.get('username') or ''), source_ip=client_ip_from_headers(self, cfg), result="Success", category="Security")
                     return self._json(result)
                 if path == "/api/admin/licensing/api-key":
                     # Setting a server secret -- admin only. The key goes to its

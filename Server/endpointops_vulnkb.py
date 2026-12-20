@@ -357,6 +357,32 @@ def _release_year_verdict(installed: Dict[str, Any], rng: Dict[str, Any], exact:
     return {"result": "unresolved", "reason": REASON_RELEASE, "basis": "", "fixed": ""}
 
 
+_LEADING_NUMBERS = re.compile(r"\d+(?:\.\d+)*")
+
+
+def _numeric_prefix(text: Any) -> Optional[Tuple[int, ...]]:
+    found = _LEADING_NUMBERS.match(str(text or "").strip())
+    return tuple(int(p) for p in found.group(0).split(".")) if found else None
+
+
+def _prefix_verdict(installed: Dict[str, Any], field: str, raw: str) -> Optional[bool]:
+    """A version that carries words that cannot be ordered (0.4.3-ac3, 2.0.1-twoflower) still has numbers in front, and
+    a tail only decides the order between versions whose numbers are the same. So when the installed version's numbers
+    differ from the bound's, the bound is decided without ordering the tail: True when the bound is satisfied, False
+    when it is not. None when the numbers are the same, or either side has none, and the tail would decide."""
+    if installed["scheme"] not in ("dotted", "integer"):
+        return None
+    ours, theirs = _numeric_prefix(installed["raw"]), _numeric_prefix(raw)
+    if ours is None or theirs is None:
+        return None
+    order = compare_parts(ours, theirs)
+    if order == 0:
+        return None
+    if field == "exact_version":
+        return False
+    return {"start_including": order > 0, "start_excluding": order > 0, "end_including": order < 0, "end_excluding": order < 0}[field]
+
+
 def evaluate_range(installed: Dict[str, Any], rng: Dict[str, Any]) -> Dict[str, Any]:
     """One range against one installed version. {result: 'match' | 'no_match' |
     'unresolved', reason, basis, fixed}. A range is compared only if every version it names is
@@ -391,8 +417,19 @@ def evaluate_range(installed: Dict[str, Any], rng: Dict[str, Any]) -> Dict[str, 
             else:
                 return {"result": "unresolved", "reason": REASON_QUALIFIED, "basis": basis, "fixed": ""}
     named = [(f, classify_version(v)) for f, v in bounds] if bounds else [("exact_version", classify_version(exact))]
-    if any(c["scheme"] == "unknown" for _f, c in named):
-        return {"result": "unresolved", "reason": REASON_UNPARSEABLE, "basis": basis, "fixed": ""}
+    undecided_fixed = ""
+    for f, c in [(f, c) for f, c in named if c["scheme"] == "unknown"]:
+        verdict = _prefix_verdict(installed, f, c["raw"])
+        if verdict is None:
+            reason = REASON_QUALIFIED if (f == "exact_version" and _numeric_prefix(c["raw"]) is not None and installed["scheme"] in ("dotted", "integer")) else REASON_UNPARSEABLE
+            return {"result": "unresolved", "reason": reason, "basis": basis, "fixed": ""}
+        if not verdict:
+            return {"result": "no_match", "reason": "", "basis": basis, "fixed": ""}
+        if f == "end_excluding":
+            undecided_fixed = c["raw"]
+    named = [(f, c) for f, c in named if c["scheme"] != "unknown"]
+    if not named:
+        return {"result": "match", "reason": "", "basis": basis, "fixed": undecided_fixed}
     for _f, c in named:
         if c["scheme"] != installed["scheme"]:
             if installed["scheme"] == "integer" and c["scheme"] == "dotted":
@@ -406,7 +443,7 @@ def evaluate_range(installed: Dict[str, Any], rng: Dict[str, Any]) -> Dict[str, 
         ok = {"start_including": order >= 0, "start_excluding": order > 0, "end_including": order <= 0, "end_excluding": order < 0}[field]
         if not ok:
             return {"result": "no_match", "reason": "", "basis": basis, "fixed": ""}
-    fixed = next((c["raw"] for f, c in named if f == "end_excluding"), "")
+    fixed = next((c["raw"] for f, c in named if f == "end_excluding"), "") or undecided_fixed
     return {"result": "match", "reason": "", "basis": basis, "fixed": fixed}
 
 
@@ -438,6 +475,34 @@ def evaluate_cve(installed_raw: Any, ranges: List[Dict[str, Any]]) -> Dict[str, 
     return {"state": STATE_NOT_AFFECTED, "reason": "", "needs": "", "fixed_version": "", "criteria": "", "basis": ""}
 
 
+# Who decides when sources give different answers about the same advisory and product, first wins: the vendor's own record,
+# then the data CISA adds to it, then NVD, then VulnCheck NVD++ (which fills the records NVD has not analysed). A source whose ranges could not be compared (unresolved) never decides.
+SOURCE_PRIORITY = ("vendor", "cve5-cna", "cve5-adp", "nvd", "vulncheck")
+
+
+def evaluate_cve_layered(installed_raw: Any, nvd_ranges: List[Dict[str, Any]], extra: Optional[Dict[str, List[Dict[str, Any]]]] = None) -> Dict[str, Any]:
+    """evaluate_cve over every source that holds ranges for this advisory and product. The highest-ranked source that
+    reached a verdict decides; the result says which one did (source), and conflict is True when another source that also
+    reached a verdict said something different, so the disagreement is visible and not averaged away. When no source could
+    decide, the NVD result stands, with its reason."""
+    outcomes: List[Tuple[str, Dict[str, Any]]] = []
+    if nvd_ranges:
+        outcomes.append(("nvd", evaluate_cve(installed_raw, nvd_ranges)))
+    for name, ranges in (extra or {}).items():
+        if ranges:
+            outcomes.append((name, evaluate_cve(installed_raw, ranges)))
+    if not outcomes:
+        return {"state": STATE_NOT_AFFECTED, "reason": "", "needs": "", "fixed_version": "", "criteria": "", "basis": "", "source": "nvd", "conflict": False}
+    decided = [(n, r) for n, r in outcomes if r["state"] != STATE_UNRESOLVED]
+    if not decided:
+        name, result = next(((n, r) for n, r in outcomes if n == "nvd"), outcomes[0])
+        return dict(result, source=name, conflict=False)
+    decided.sort(key=lambda pair: SOURCE_PRIORITY.index(pair[0]) if pair[0] in SOURCE_PRIORITY else len(SOURCE_PRIORITY))
+    name, result = decided[0]
+    conflict = any(r["state"] != result["state"] for _n, r in decided[1:])
+    return dict(result, source=name, conflict=conflict)
+
+
 def classify_triples(paths: Dict[str, Path], triples: Iterable[Tuple[str, str, str]], mode: str) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
     """For each (cpe_vendor, cpe_product, version): which engine answers it and,
     for the local one, what it found. source is 'local' (the range cache has
@@ -447,6 +512,7 @@ def classify_triples(paths: Dict[str, Path], triples: Iterable[Tuple[str, str, s
     never as clean)."""
     out: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     ranges_cache: Dict[Tuple[str, str], Optional[Dict[str, List[Dict[str, Any]]]]] = {}
+    extra_cache: Dict[Tuple[str, str], Dict[str, Dict[str, List[Dict[str, Any]]]]] = {}
     for triple in triples:
         vendor, product, version = triple
         if mode == "legacy":
@@ -456,35 +522,39 @@ def classify_triples(paths: Dict[str, Path], triples: Iterable[Tuple[str, str, s
         if key not in ranges_cache:
             state = ds.get_vuln_kb_product(paths, vendor, product)
             ranges_cache[key] = ds.list_vuln_kb_ranges(paths, vendor, product) if state and state.get("last_synced_at") else None
+            extra_cache[key] = ds.list_vuln_source_ranges(paths, vendor, product) if ranges_cache[key] is not None else {}
         ranges = ranges_cache[key]
         if ranges is None:
             out[triple] = {"source": "unsynced" if mode == "local" else "legacy", "results": []}
         else:
-            results = evaluate_installed(ranges, version)
-            out[triple] = {"source": "local", "results": results, "decided": _any_decided(ranges, version, results)}
+            extra = extra_cache.get(key) or {}
+            results = evaluate_installed(ranges, version, extra)
+            out[triple] = {"source": "local", "results": results, "decided": _any_decided(ranges, version, results, extra)}
     return out
 
 
-def _any_decided(ranges_by_cve: Dict[str, List[Dict[str, Any]]], installed_raw: Any, results: List[Dict[str, Any]]) -> bool:
+def _any_decided(ranges_by_cve: Dict[str, List[Dict[str, Any]]], installed_raw: Any, results: List[Dict[str, Any]],
+                 extra: Optional[Dict[str, Dict[str, List[Dict[str, Any]]]]] = None) -> bool:
     """True when the cached records for a product say something about this version: it matched an advisory, or at least
     one advisory was ruled out on a comparison. False for a product with no cached advisories, or whose advisories were
     all left undecided: the case where a sibling CPE product should be tried."""
     if any(r["state"] == STATE_AFFECTED for r in results):
         return True
-    for ranges in ranges_by_cve.values():
-        if ranges and evaluate_cve(installed_raw, ranges)["state"] == STATE_NOT_AFFECTED:
+    for cve_id, ranges in ranges_by_cve.items():
+        if ranges and evaluate_cve_layered(installed_raw, ranges, (extra or {}).get(cve_id))["state"] == STATE_NOT_AFFECTED:
             return True
     return False
 
 
-def evaluate_installed(ranges_by_cve: Dict[str, List[Dict[str, Any]]], installed_raw: Any) -> List[Dict[str, Any]]:
+def evaluate_installed(ranges_by_cve: Dict[str, List[Dict[str, Any]]], installed_raw: Any,
+                       extra: Optional[Dict[str, Dict[str, List[Dict[str, Any]]]]] = None) -> List[Dict[str, Any]]:
     """Every cached CVE for a product against one installed version. Not-affected
     results are omitted; the caller sees only what needs reporting."""
     out = []
     for cve_id, ranges in ranges_by_cve.items():
         if not ranges:
             continue
-        result = evaluate_cve(installed_raw, ranges)
+        result = evaluate_cve_layered(installed_raw, ranges, (extra or {}).get(cve_id))
         if result["state"] != STATE_NOT_AFFECTED:
             result["cve_id"] = cve_id
             out.append(result)
@@ -906,8 +976,10 @@ def run_kb_cycle(paths: Dict[str, Path], records: Iterable[Dict[str, Any]], clie
                  log: Callable[[str], None] = lambda message: None,
                  max_age_hours: float = 24.0, max_products: int = 25, force_full: bool = False,
                  now: Optional[datetime] = None, identity_budget: int = 40,
-                 record_suggestion: Optional[Callable[[Dict[str, Any], Dict[str, Any]], None]] = None) -> Dict[str, Any]:
-    """Inventory delta, identity resolution, then sync every product that is due."""
+                 record_suggestion: Optional[Callable[[Dict[str, Any], Dict[str, Any]], None]] = None,
+                 enrich: Optional[Callable[[str, str], Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Inventory delta, identity resolution, then sync every product that is due. enrich(vendor, product), when given, reads
+    the other sources for the advisories NVD's ranges cannot settle; its failure never fails the sync."""
     inventory = refresh_inventory(paths, records, resolver, lookup_budget=identity_budget, now=now, record_suggestion=record_suggestion, log=log)
     log(f"Vulnerability knowledge base: inventory has {inventory['products']} product(s); delta {inventory['delta']}; identity {inventory['identity']}.")
     synced: List[Dict[str, Any]] = []
@@ -934,7 +1006,21 @@ def run_kb_cycle(paths: Dict[str, Path], records: Iterable[Dict[str, Any]], clie
             log(f"Vulnerability knowledge base: synced {item['cpe_vendor']}:{item['cpe_product']} ({outcome['mode']}, {outcome['fetched']} fetched, {outcome['stored']} with ranges).")
         else:
             log(f"Vulnerability knowledge base: sync of {item['cpe_vendor']}:{item['cpe_product']} failed, existing data kept: {outcome['error']}")
-    return {"inventory": inventory, "synced": synced, "coverage": ds.software_coverage(paths)}
+    enriched: List[Dict[str, Any]] = []
+    if enrich is not None:
+        for item in ds.identified_cpe_products(paths) + sibling_products(paths):
+            state = ds.get_vuln_kb_product(paths, item["cpe_vendor"], item["cpe_product"])
+            if not state or not state.get("last_synced_at"):
+                continue
+            try:
+                outcome = enrich(item["cpe_vendor"], item["cpe_product"])
+            except Exception as exc:
+                log(f"Vulnerability knowledge base: other sources for {item['cpe_vendor']}:{item['cpe_product']} could not be read, NVD data alone is used: {exc}")
+                continue
+            if outcome and outcome.get("candidates"):
+                enriched.append(dict(outcome, vendor=item["cpe_vendor"], product=item["cpe_product"]))
+                log(f"Vulnerability knowledge base: other sources for {item['cpe_vendor']}:{item['cpe_product']}: {outcome['candidates']} advisory(ies) needed them, {outcome['read']} read, {outcome['with_ranges']} gave version ranges, {outcome['errors']} failed.")
+    return {"inventory": inventory, "synced": synced, "enriched": enriched, "coverage": ds.software_coverage(paths)}
 
 
 COALESCE_THRESHOLD = 5
