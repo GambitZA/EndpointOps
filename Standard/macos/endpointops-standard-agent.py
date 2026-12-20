@@ -113,7 +113,7 @@ def _mtls_url(cfg, path):
         return None
     return f'https://{host}:{port_num}{path}'
 
-VERSION = '26.12.21'
+VERSION = '26.12.22'
 CONFIG_PATH = Path(sys.argv[1] if len(sys.argv) > 1 else '/Library/Preferences/com.endpointops.standard.agent.json')
 # Modes: Checkin (default, the full cycle; a launchd job with no --mode runs
 # this), PolicyCheck (frequent, read-only "has anything changed?" probe),

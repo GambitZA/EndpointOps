@@ -3507,6 +3507,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.nav::-webkit-scrollbar,
 :root[data-skin="bridge"] .sbStep{font-size:12.5px;color:var(--muted)}
 :root[data-skin="bridge"] .sbStep.active{color:var(--text);font-weight:600}
 :root[data-skin="bridge"] .sbStep.done{color:var(--good)}
+:root[data-skin="bridge"] .sbStep.dpStep{font-size:12.5px;gap:8px}
 :root[data-skin="bridge"] :is(#dvModal,.dvGhost) .fgrid.sbOne{grid-template-columns:1fr}
 :root[data-skin="bridge"] :is(#dvModal,.dvGhost) .sbTwo,:root[data-skin="bridge"] .sbTwo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 :root[data-skin="bridge"] :is(#dvModal,.dvGhost) textarea.inp{height:auto;padding:6px 9px;font-family:var(--mono);font-size:12px}
@@ -8067,6 +8068,10 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
         <pre class="docText"># EndpointOps changelog
 
 What changed in each release, newest first. Earlier releases are not listed.
+
+## v26.12.22 - Animated progress in maintenance dialogs
+
+**Progress you can see moving.** The Update to latest, toolkit update, restart, backup and restore dialogs now show a spinning marker on the step that is running and a tick that pops in when a step finishes, the same as Deploy agents. People who ask their system for reduced motion see no movement.
 
 ## v26.12.21 - More accurate vulnerability matching
 
@@ -35114,10 +35119,10 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   var A={kind:'',phase:'form',at:-1,dn:-1,msg:null,report:'',reload:false,ok:null};
   function stepsHtml(){
     var s=STEPS[A.kind];if(!s)return '';
-    return '<div class="sbSteps" aria-label="Progress">'+s.map(function(x,i){var d=i<=A.dn,a=i===A.at&&!d;return '<div class="sbStep '+(d?'done':a?'active':'')+'">'+(d?'✓':a?'●':'○')+' '+esc(x)+'</div>';}).join('')+'</div>';
+    return '<div class="sbSteps" aria-label="Progress">'+s.map(function(x,i){var d=i<=A.dn,a=i===A.at&&!d;var fresh=d&&A.t&&A.t[i]&&Date.now()-A.t[i]<700;return '<div class="sbStep dpStep '+(d?'done'+(fresh?' pop':''):a?'active':'')+'"><i class="mtDot" aria-hidden="true">'+(d?'\u2713':'')+'</i><span class="srOnly">'+(d?'Done: ':a?'In progress: ':'Waiting: ')+'</span>'+esc(x)+'</div>';}).join('')+'</div>';
   }
-  function begin(kind){A.kind=kind;A.phase='run';A.at=0;A.dn=-1;A.msg=null;A.report='';A.reload=false;A.ok=null;V.act('open:sysact='+kind);}
-  function step(at,dn,t,c){A.at=at;A.dn=dn;A.msg=t?{t:t,c:c||''}:null;V.render();}
+  function begin(kind){A.kind=kind;A.t={};A.phase='run';A.at=0;A.dn=-1;A.msg=null;A.report='';A.reload=false;A.ok=null;V.act('open:sysact='+kind);}
+  function step(at,dn,t,c){A.t=A.t||{};for(var i=(A.dn==null?-1:A.dn)+1;i<=dn;i++)A.t[i]=Date.now();A.at=at;A.dn=dn;A.msg=t?{t:t,c:c||''}:null;V.render();}
   function finish(ok,t,o){
     o=o||{};A.phase='done';A.ok=ok;A.msg={t:t,c:ok?'good':'bad'};A.report=o.report||'';A.reload=!!o.reload;
     if(!ok){A.at=-1;A.dn=-1;}

@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.21"
+VERSION = "26.12.22"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION

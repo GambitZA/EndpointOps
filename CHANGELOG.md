@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.22 - Animated progress in maintenance dialogs
+
+**Progress you can see moving.** The Update to latest, toolkit update, restart, backup and restore dialogs now show a spinning marker on the step that is running and a tick that pops in when a step finishes, the same as Deploy agents. People who ask their system for reduced motion see no movement.
+
 ## v26.12.21 - More accurate vulnerability matching
 
 **Patching now explains itself.** With Conform, an endpoint's Vulnerabilities tab now says whether patching will fix its findings: patching off (with Turn on patching and Create a policy), on and waiting for the next run (naming any N-1 delay), or the endpoint has gone silent.

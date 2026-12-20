@@ -59,7 +59,7 @@ $Script:Config = $null
 $Script:ComplianceResults = @()
 $Script:ComplianceSummary = $null
 $Script:UpdaterMutex = $null
-$Script:ToolkitVersion = '26.12.21'
+$Script:ToolkitVersion = '26.12.22'
 $Script:RebootRequired = $false
 $Script:PromptRequestSchemaVersionPattern = '^(?:v)?(?:\d{2}\.\d{2}\.\d+|(?:\d+\.)?\d{2}\.\d{2}\.[01]\.\d+)$'
 $Script:UserPromptRequestSummary = [ordered]@{ Found = 0; Processed = 0; Rejected = 0; Failed = 0; StaleRemoved = 0; ExcessDropped = 0; BadRemoved = 0; LastError = '' }
@@ -5888,8 +5888,8 @@ finally {
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBa2s2OO4wcXuJg
-# QATlHEnERhBuLWzh2j5RFLPZOgs1dqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBZX/sYBA1+QxTY
+# /5ADk9xpDJM4chBJhMMriGYc2syXvqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -5909,12 +5909,12 @@ finally {
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIN/d
-# mEZLspVlxAcRiYRPOb42SFpJbYDs+Z2qZ2LIRocpMA0GCSqGSIb3DQEBAQUABIIB
-# AEDHnTi+SKO0wrHEcAVIP3LnfMBaKiD4HTF74zCfXwYUpXzCM5fKeWQmrojzuZqX
-# jNbTpaPrpXnivHwhRs4WxVDVF5ZqAlwsY1Qr2huruxf1CUSqwm3tteckVfoKBRp+
-# sXtm9QrY7SXNtk0luPtgnudTGwBuJF1s9mEcehg2vdNpkgwfFqAFWEFbbt+5ClDd
-# qxfTm/RpL+QUxCO7DyCUxKP6QYFePncQc5BjHE0F1MMjoBf7pFIp/bbBucETnHjD
-# 2pzUBTt9gmMb0xE+qXELRSqWQWN0T0wkjwFkc0OVvHAr7/DOKF6T1qopQEzINDqt
-# kt83VLNR2XU394m0FQaJlGU=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIFN7
+# auH0Mo6afJuCSi7wJcBGJoM1AxofyCE9ldl9sAicMA0GCSqGSIb3DQEBAQUABIIB
+# AOB4TjMEDtYr6S2aDCAYMXQdtD827uLPgP0DDqIZG/bC3hlSUL0l+KJp96jYKQPE
+# /tuLHZ1agG5kOBbHVuyGRYJdrOA+1Sxq+f0OTO6an8uaMGgVBV2kAYQ0KAhyw9+y
+# TdVHcWy2ywpu2ew371Cn4cHiuKv9JPhgKjhyAR6w+Fh09utKIxpvE1n/m5FztOa1
+# 85w2GXq3mehVppHE7z28IfNpgH6+B57jl0Ra11ZwTf+O55vsdmz4n8taHRXN+/96
+# ian1zTTyXUEXWYdJyYh/zpn3UTBfGSHv6Za61jHkIiYWZ8CGsnriX0qKgeCe5PT+
+# DemMLXhqY0jZ0l6DuoNS0hs=
 # SIG # End signature block
