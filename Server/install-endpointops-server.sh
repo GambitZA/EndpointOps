@@ -18,11 +18,14 @@ HELPER_PATH="${HELPER_PATH:-/usr/local/sbin/endpointops-privileged-helper}"
 PRIVILEGED_CONFIG_DIR="${PRIVILEGED_CONFIG_DIR:-/etc/endpointops-privileged}"
 DEPENDENCY_ENABLE_FILE="${DEPENDENCY_ENABLE_FILE:-$PRIVILEGED_CONFIG_DIR/dependency-update.enabled}"
 SYSTEM_ENABLE_FILE="${SYSTEM_ENABLE_FILE:-$DEPENDENCY_ENABLE_FILE}"
-ENABLE_DEPENDENCY_BROKER="${ENABLE_DEPENDENCY_BROKER:-0}"
+unit_enabled_state() {
+  if systemctl is-enabled "$1" >/dev/null 2>&1; then echo 1; else echo 0; fi
+}
+ENABLE_DEPENDENCY_BROKER="${ENABLE_DEPENDENCY_BROKER:-$(unit_enabled_state endpointops-dependency-update.path)}"
 ENABLE_SYSTEM_MAINTENANCE="${ENABLE_SYSTEM_MAINTENANCE:-0}"
-ENABLE_SCHEDULED_BACKUP="${ENABLE_SCHEDULED_BACKUP:-0}"
-ENABLE_VULNERABILITY_SCAN="${ENABLE_VULNERABILITY_SCAN:-0}"
-ENABLE_THIRD_PARTY_APP_DISCOVERY="${ENABLE_THIRD_PARTY_APP_DISCOVERY:-0}"
+ENABLE_SCHEDULED_BACKUP="${ENABLE_SCHEDULED_BACKUP:-$(unit_enabled_state endpointops-scheduled-backup.timer)}"
+ENABLE_VULNERABILITY_SCAN="${ENABLE_VULNERABILITY_SCAN:-$(unit_enabled_state endpointops-vulnerability-scan.timer)}"
+ENABLE_THIRD_PARTY_APP_DISCOVERY="${ENABLE_THIRD_PARTY_APP_DISCOVERY:-$(unit_enabled_state endpointops-third-party-app-discovery.timer)}"
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ensure_tls_certificate() {

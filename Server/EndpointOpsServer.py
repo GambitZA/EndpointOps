@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 # The bundled agent and package versions are all set to VERSION: the server, Core/Dashboard and the bundled Standard agents release under one version number.
-VERSION = "26.12.22"
+VERSION = "26.12.24"
 CONFIGURATOR_VERSION = VERSION
 BUNDLED_WINDOWS_AGENT_VERSION = VERSION
 BUNDLED_LINUX_AGENT_VERSION = VERSION
@@ -235,6 +235,114 @@ ENROLL_ATTEMPTS: Dict[str, Dict[str, Any]] = {}
 AGENT_UPDATE_DIRECT_WRITES: Dict[str, Dict[str, Any]] = {}
 SESSION_REVOCATION_LOCK = threading.Lock()
 ENDPOINTS_STORE_LOCK = threading.Lock()
+def server_self_reachability(config: Dict[str, Any]) -> Dict[str, Any]:
+    import socket
+    url = str(nested(config, "AgentApi").get("ServerUrl") or "").strip()
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    if not host:
+        return {"ok": True, "Checked": False, "Verdict": "unconfigured",
+                "Message": "No public server address is set under Agent API, so there is nothing to check. Set the canonical server URL in Settings."}
+    port = parsed.port or (443 if parsed.scheme != "http" else 80)
+    result: Dict[str, Any] = {"ok": True, "Checked": True, "Host": host, "Port": port, "Resolves": False, "Addresses": [], "Tls": "not-checked", "Verdict": "", "Message": ""}
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        result["Addresses"] = sorted({i[4][0] for i in infos})[:8]
+        result["Resolves"] = bool(result["Addresses"])
+    except OSError as exc:
+        result["Verdict"] = "dns"
+        result["Message"] = f"{host} does not resolve from the server ({exc}). Fix the DNS record for it; endpoints cannot find the server either."
+        return result
+    if parsed.scheme == "http":
+        result["Tls"] = "none"
+        result["Verdict"] = "fine"
+        result["Message"] = f"{host} resolves. The address is plain http, so there is no certificate to check."
+        return result
+    try:
+        ctx = ssl.create_default_context()
+        with socket.create_connection((host, port), timeout=6) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host):
+                pass
+        result["Tls"] = "ok"
+        result["Verdict"] = "fine"
+        result["Message"] = f"The server is fine: {host} resolves and its certificate matches that name. If an endpoint cannot connect, the problem is on that endpoint's network (DNS, proxy or firewall)."
+    except ssl.SSLCertVerificationError as exc:
+        result["Tls"] = "mismatch"
+        result["Verdict"] = "certificate"
+        result["Message"] = f"{host} resolves, but its certificate is not accepted for that name ({getattr(exc, 'verify_message', exc)}). Install a certificate that covers {host}, or point the server address at a name it covers."
+    except (OSError, ssl.SSLError) as exc:
+        result["Tls"] = "unreachable"
+        result["Verdict"] = "connect"
+        result["Message"] = f"{host} resolves, but a connection to port {port} from the server itself failed ({exc}). Check that the web service is running and the firewall allows the port."
+    return result
+
+
+def queued_jobs_view(config: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str, Any]:
+    """The jobs the server is holding for endpoints to collect, without their arguments or any secret: who queued each, what it is, which endpoint
+    or group it is for, and how long it has waited. The Now strip only had a count; an administrator could not see what was stuck or clear it."""
+    settings = agent_api_settings(config, paths)
+    data = read_json(settings["jobs_file"], {"Jobs": []})
+    endpoints = load_store(settings["endpoints_file"], "Endpoints").get("Endpoints", [])
+    names = {str(e.get("AgentId") or ""): str(e.get("Hostname") or e.get("ComputerName") or "") for e in endpoints if isinstance(e, dict)}
+    out: List[Dict[str, Any]] = []
+    for job in (data.get("Jobs", []) if isinstance(data, dict) else []):
+        if not isinstance(job, dict) or not bool_value(job.get("Enabled"), True):
+            continue
+        agent_id = str(job.get("AgentId") or "").strip()
+        group = str(job.get("Group") or "").strip()
+        tag = str(job.get("Tag") or "").strip()
+        if agent_id:
+            target = names.get(agent_id) or agent_id
+        elif group == "*":
+            target = "Every endpoint"
+        elif group:
+            target = "Group " + group
+        elif tag:
+            target = "Tag " + tag
+        else:
+            target = "Unscoped"
+        out.append({
+            "Id": clamp_text(str(job.get("Id") or ""), 120, field="Job id"),
+            "Type": str(job.get("Type") or job.get("JobType") or "Job")[:60],
+            "Action": str(job.get("Action") or "")[:60],
+            "Target": target[:160],
+            "QueuedBy": str(job.get("CreatedBy") or job.get("QueuedBy") or job.get("Actor") or "")[:80],
+            "QueuedAt": str(job.get("CreatedAt") or job.get("QueuedAt") or "")[:40],
+        })
+    return {"ok": True, "Jobs": out[:500], "Total": len(out), "Paused": bool(fleet_rollout_paused(config))}
+
+
+def cancel_queued_job(config: Dict[str, Any], paths: Dict[str, Path], job_id: str, actor: str, reason: str) -> Dict[str, Any]:
+    """Removes one queued job so no endpoint collects it. A job an endpoint has already collected is not recalled; this only stops the ones still waiting."""
+    job_id = str(job_id or "").strip()
+    reason = str(reason or "").strip()
+    if not job_id:
+        raise ValueError("A job id is required.")
+    if not reason:
+        raise ValueError("A reason is required; it is recorded in the audit log.")
+    if len(reason) > 512:
+        raise ValueError("The reason is too long (512 characters at most).")
+    settings = agent_api_settings(config, paths)
+    jobs_file = settings["jobs_file"]
+    removed = None
+    with JOBS_STORE_LOCK:
+        data = read_json(jobs_file, {"Jobs": []})
+        jobs = data.get("Jobs") if isinstance(data, dict) and isinstance(data.get("Jobs"), list) else []
+        keep: List[Any] = []
+        for job in jobs:
+            if removed is None and isinstance(job, dict) and str(job.get("Id") or "") == job_id:
+                removed = job
+            else:
+                keep.append(job)
+        if removed is None:
+            raise ValueError("That job is no longer queued. It may already have been collected or cleared.")
+        data["Jobs"] = keep
+        write_json_atomic(jobs_file, data, 0o640)
+    audit_event(config, paths, "Queued job cancelled", actor=actor, result="Success", category="Standard", affected=[job_id],
+                details={"JobId": job_id, "Type": str(removed.get("Type") or ""), "Action": str(removed.get("Action") or ""), "Reason": reason})
+    return {"ok": True, "Cancelled": job_id}
+
+
 # Guards tokens_file reads and writes, so concurrent enrollment requests cannot both read Uses=0 and let a
 # single-use (MaxUses=1) token enroll more than one host.
 TOKENS_STORE_LOCK = threading.Lock()
@@ -266,6 +374,7 @@ DEFAULT_AGENT_UPDATE_TRUST_FILE = Path("/etc/endpointops-privileged/agent-update
 # desired-state-policy signing trust bundle: the set of public keys authorized to sign a desired_state_policies
 # row must not be reachable from the admin-editable config.json, or a compromised web app could add its own
 # trusted key. It must be provisioned manually, as root; see conform_policy_trust_settings()'s docstring.
+DEFAULT_VULNCHECK_TOKEN_FILE = "/etc/endpointops/secrets/vulncheck-token"
 DEFAULT_CONFORM_POLICY_TRUST_FILE = Path("/etc/endpointops-privileged/conform-policy-trust.json")
 # Same custody model, for the set of public keys this server accepts as an authentic response from the
 # standalone Licensing Authority service. Kept separate from DEFAULT_CONFORM_POLICY_TRUST_FILE because who may
@@ -5500,7 +5609,7 @@ def vulnerability_scanning_settings(config: Dict[str, Any]) -> Dict[str, Any]:
         "windows_enabled": bool_value(vs.get("WindowsEnabled"), False),
         "windows_history_months": clamp_int(vs.get("WindowsHistoryMonths"), 24, 1, 60),
         "nvd_api_key": get_secret_from_file(vs.get("NvdApiKeyFile")),
-        "vulncheck_token": get_secret_from_file(vs.get("VulnCheckTokenFile")),
+        "vulncheck_token": get_secret_from_file(vs.get("VulnCheckTokenFile") or DEFAULT_VULNCHECK_TOKEN_FILE),
         "nvd_cache_days": clamp_int(vs.get("NvdCacheDays"), 7, 1, 90),
     }
 
@@ -7016,13 +7125,13 @@ def run_vulnerability_scan(config: Dict[str, Any], paths: Dict[str, Path]) -> in
                         third_party_nvd_failed += 1
                         continue
                     for m in matches:
-                        # Plain overwrite, no merge_fixed_versions: each match here is already scoped to one vendor:product per
-                        # outer-loop iteration, so a single call builds the whole map.
+                        # Merged by key: the NVD key is scoped to one vendor:product, and a blind overwrite would drop the
+                        # fixes other sources (MSRC, OSV) recorded for the same CVE.
                         fixed_versions_json = json.dumps({f"NVD:{vendor}:{product}": m["fixed_version"]}) if m.get("fixed_version") else ""
                         endpointops_datastore.upsert_vulnerability_detail(
                             paths, m["id"], m["id"], m["vector"], m["summary"], m["references"],
                             *cvss_severity_label_and_score(m["vector"]),
-                            fixed_versions_json=fixed_versions_json,
+                            fixed_versions_json=fixed_versions_json, merge_fixed_versions=True,
                         )
                     endpointops_datastore.record_nvd_lookup(paths, vendor, product, version, [m["id"] for m in matches])
                     time.sleep(pacing)
@@ -8720,7 +8829,7 @@ def set_vulncheck_token(config: Dict[str, Any], paths: Dict[str, Path], token: s
     token = str(token or "").strip()
     if not token:
         raise ValueError("A token value is required.")
-    token_file = str(vs.get("VulnCheckTokenFile") or "").strip() or "/etc/endpointops/secrets/vulncheck-token"
+    token_file = str(vs.get("VulnCheckTokenFile") or "").strip() or DEFAULT_VULNCHECK_TOKEN_FILE
     write_secret_file_encrypted(token_file, token)
     return {"ok": True, "vulncheckTokenFile": token_file, "vulncheckConfigured": True}
 
@@ -18517,6 +18626,8 @@ def handle_agent_report(config: Dict[str, Any], paths: Dict[str, Path], headers:
                         details={"PolicyId": opened["PolicyId"], "PolicyVersion": opened["PolicyVersion"], "Capability": opened["Capability"],
                                  "Reverts": opened["Reverts"], "FirstChangedAt": opened["FirstChangedAt"],
                                  "Meaning": "EndpointOps set this, and something else on the endpoint changed it back each time. EndpointOps will not keep fighting it."})
+            if applied and not ok and error_text and "already been used" in error_text:
+                endpointops_datastore.discard_conform_execution_tickets_for_endpoint(paths, conform_endpoint_id)
             if applied and not ok:
                 # A broker binary that fails its own Authenticode check on the endpoint is a tampering signal, not an ordinary
                 # remediation failure, so it gets its own named, greppable event (like "Conform policy failed signature
@@ -19495,10 +19606,13 @@ def make_handler(mode: str, config_path: Path):
                     qs = parse_qs(parsed.query)
                     page = ((qs.get("page") or [""])[0] or "").strip()
                     if page not in _KNOWN_PANEL_LAYOUT_PAGES:
-                        return self._json({"ok": False, "error": "Unknown page."}, 400)
+                        return self._json({"ok": True, "layout": None})
                     username = str(user.get('username') or '')
                     layout = endpointops_datastore.get_panel_layout(paths, username, page)
                     return self._json({"ok": True, "layout": layout})
+                if path == "/api/admin/jobs/queued":
+                    self._require_any_role(user, ["standardadmin", "deployer", "superadmin", "admin", "operator"])
+                    return self._json(queued_jobs_view(cfg, paths))
                 if path == "/api/admin/software/catalog":
                     self._require_any_role(user, ["operator", "deployer", "viewer"])
                     qs = parse_qs(parsed.query)
@@ -21060,6 +21174,16 @@ def make_handler(mode: str, config_path: Path):
                         return self._json(preview_agent_job_plan(cfg, paths, body, "uninstall" if "uninstall" in path else "update"))
                     except ValueError as exc:
                         return self._json({"ok": False, "error": str(exc)}, 400)
+                if path == "/api/admin/self-reachability":
+                    self._require_any_role(user, ["standardadmin", "deployer", "superadmin", "admin", "operator"])
+                    return self._json(server_self_reachability(cfg))
+                if path == "/api/admin/jobs/cancel":
+                    self._require_any_role(user, ["standardadmin", "deployer", "superadmin", "admin"])
+                    body = self._read_json_body()
+                    if not isinstance(body, dict): body = {}
+                    result = cancel_queued_job(cfg, paths, body.get("JobId"), str(user.get('username') or ''), body.get("Reason"))
+                    log(paths, f"Queued job {result.get('Cancelled')} cancelled by {user.get('username')}")
+                    return self._json(result)
                 if path == "/api/admin/standard/agent-update-job":
                     self._require_any_role(user, ["standardadmin", "deployer", "superadmin", "admin"])
                     # Fleet-impacting: a bad agent-version rollout hits every

@@ -1927,6 +1927,12 @@ def get_conform_execution_ticket(paths: Dict[str, Path], policy_hash: str, endpo
         return dict(row) if row else None
 
 
+def discard_conform_execution_tickets_for_endpoint(paths: Dict[str, Path], endpoint_identity: str) -> int:
+    with get_connection(paths) as conn:
+        cur = conn.execute("DELETE FROM conform_execution_tickets WHERE endpoint_identity = ?", (endpoint_identity,))
+        return cur.rowcount
+
+
 def upsert_conform_execution_ticket(
     paths: Dict[str, Path],
     policy_hash: str,
@@ -3493,8 +3499,12 @@ def upsert_vulnerability_detail(paths: Dict[str, Path], vuln_id: str, cve_id: st
     the MSRC (Windows OS) scan phase, which upserts once per (product, CVE)
     catalog row: the same CVE can affect several Windows products with
     different FixedBuilds, and a blind overwrite would silently drop every
-    product but the last one scanned this run. OSV/NVD callers build their
+    product but the last one scanned this run. OSV callers build their
     complete per-CVE map from a single API response and don't need this.
+    An empty fixed_versions_json never erases what is cached: a source that
+    found no fix says nothing about a fix another source recorded for the
+    same CVE (a Windows CVE also listed in NVD without a range would otherwise
+    wipe its MSRC fixed build).
 
     references=None means "leave whatever references_json is already cached
     for this vuln_id untouched" (only meaningful on an UPDATE -- a genuinely
@@ -3508,9 +3518,11 @@ def upsert_vulnerability_detail(paths: Dict[str, Path], vuln_id: str, cve_id: st
     if not vuln_id:
         return
     with get_connection(paths) as conn:
-        if merge_fixed_versions and fixed_versions_json:
+        if not fixed_versions_json or merge_fixed_versions:
             existing = conn.execute("SELECT fixed_versions_json FROM vulnerability_details WHERE vuln_id = ?", (vuln_id,)).fetchone()
-            if existing and existing["fixed_versions_json"]:
+            if not fixed_versions_json:
+                fixed_versions_json = str(existing["fixed_versions_json"] or "") if existing else ""
+            elif existing and existing["fixed_versions_json"]:
                 try:
                     merged = json.loads(existing["fixed_versions_json"])
                 except Exception:

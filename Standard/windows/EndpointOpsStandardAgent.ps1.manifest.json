@@ -1,11 +1,11 @@
 {
   "ArtifactType": "standard-agent",
   "Canonicalization": "json-sort-keys-no-whitespace-v1",
-  "CreatedAt": "2026-12-20T18:37:48+02:00",
+  "CreatedAt": "2026-12-20T21:44:03+02:00",
   "FileName": "EndpointOpsStandardAgent.ps1",
   "KeyId": "endpointops-agent-signing-v1",
   "Platform": "windows",
-  "Sha256": "bc041320ca13ab93497c73456f2b22fb11c16c1ddb92045eb55761d1f5cbed91",
+  "Sha256": "50ec13c96bf5178dae43729b330f9c164f09ab14a9ccf6b3c641794d3def17d2",
   "SignatureAlgorithm": "rsa-pkcs1v15-sha256",
-  "Version": "26.12.22"
+  "Version": "26.12.24"
 }

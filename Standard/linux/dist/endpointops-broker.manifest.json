@@ -1,11 +1,11 @@
 {
   "ArtifactType": "conform-broker",
   "Canonicalization": "json-sort-keys-no-whitespace-v1",
-  "CreatedAt": "2026-12-20T18:37:48+02:00",
+  "CreatedAt": "2026-12-20T21:44:03+02:00",
   "FileName": "endpointops-broker",
   "KeyId": "endpointops-agent-signing-v1",
   "Platform": "linux",
   "Sha256": "80bdac98c5dc35a5fc05ffb7b70a801ef274c40a38896c02caa90cd69b3219fe",
   "SignatureAlgorithm": "rsa-pkcs1v15-sha256",
-  "Version": "26.12.22"
+  "Version": "26.12.24"
 }

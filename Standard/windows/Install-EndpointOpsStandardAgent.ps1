@@ -123,7 +123,7 @@ function Get-AgentInstallRootAclProblems {
     } catch {
         [void]$problems.Add("its ACL could not be read: $($_.Exception.Message)")
     }
-    return ,$problems.ToArray()
+    return $problems.ToArray()
 }
 
 function Protect-AgentInstallRoot {
@@ -396,7 +396,7 @@ $config = [ordered]@{
     TelemetryIntervalMinutes = $telemetryMinutes
     AutoUpdate = $autoUpdate
     SoftwareInventory = @{ Enabled=$false; MaxItems=2000; IncludePublisher=$true }
-    AgentPackageVersion = '26.12.22'
+    AgentPackageVersion = '26.12.24'
     ServiceChecks = @{ Enabled = $false; FailWhenMissing = $true; FailWhenNotRunning = $true; Checks = @() }
     RequireSignedAgentUpdates = [bool](Get-AgentInstallConfigValue -Name 'RequireSignedAgentUpdates' -Default $true)
     RequireInstalledArtifactSignature = [bool](Get-AgentInstallConfigValue -Name 'RequireInstalledArtifactSignature' -Default $false)
@@ -501,8 +501,8 @@ else { Write-Host "Installed EndpointOps Standard Agent to $InstallRoot" }
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBEo/x1Sco9oc2o
-# +sXNhvRTCmFl64e1rhB5UbYcAGzgPqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAaPK4Nh61PSbqg
+# dPnA4GYxVL+b3J3tMFYsUux+ipERJqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -522,12 +522,12 @@ else { Write-Host "Installed EndpointOps Standard Agent to $InstallRoot" }
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIC1T
-# IOcIWwHdXEqe/r3/897rZl73ixR2nZuD6XW1zylaMA0GCSqGSIb3DQEBAQUABIIB
-# AOJYhFlAcX7PNbqRoU7WfnrnSQgwjfIBjFyql+5yITSESRax8arZTbnh5WtZh6c3
-# pZ1usbeX3+Y+8Ya1CYA2VxO8/73Sxf7AnL4WInwngOXLIf9RaYRQUjdv/ZSBl0aB
-# PjQjGTa+7JPCwivz5X420+41xxbjpQjHm87fBisJhcX+PyYxu+U2NkBP6N2V4yV1
-# WUO+tQpjFpYmUpZqv1tbJBpo2RYVR1SBwU+HE/Dqpo7AsQNyoW2oJEMhzdqXn4Cc
-# zDwn1ffBjFmUEHB2g4s1Td/ea08VMAFWw7wr0ofxQrF1128v3aHpVIweHXRQB9Ho
-# rzwTxfzodzaCgCfCa7Ekohg=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIBCY
+# zGLuSLBU2bxc7s+dcW+U2WRYEJYXw7XmSwGrEII2MA0GCSqGSIb3DQEBAQUABIIB
+# ADO2ToNNEp9dfef6S/KUtNM8qBtaufewTsl87zRHufcrsN0Dl32Nr/9mU1ibRv3/
+# XvNhxCiWZJzuFHwNYgkSwRBgc6Itf7Uvc2WMJPxujqzGfLAvN/uZe6J/r79WAsd+
+# FoN1xfj1wrIcnB39hKi0bbQdtu4JevqDK/5cxte37b7lepczQ7gdbW+51bfeJe1S
+# Xw+il8ZnoFTsTJi4X0L7VU2gZsX5M8S8p0s4vS8n3X3mUwE3Gu8iufNTlJcgXWTj
+# NN6HrNgCMucK/KQQSgUcPyHuCT+VwtJgWFTsfG9ZkZLW1lCcWprYfAuQDRWLYpyt
+# QWLQbqPuxNesHfi+A7vH9OM=
 # SIG # End signature block

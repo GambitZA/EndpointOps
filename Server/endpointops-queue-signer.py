@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "26.12.22"
+VERSION = "26.12.24"
 DEFAULT_SOCKET_PATH = Path("/run/endpointops-privileged/queue-signer.sock")
 DEFAULT_SECRET_FILE = Path("/etc/endpointops-privileged/request-signing.key")
 DEFAULT_ALLOWLIST_FILE = Path("/etc/endpointops-privileged/operation-allowlist.json")

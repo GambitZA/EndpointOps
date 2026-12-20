@@ -2,6 +2,30 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
+## v26.12.24 - Windows vulnerability fixes stay visible
+
+**Windows findings show their fixed build again.** A Windows vulnerability could show "No fix yet" even though Microsoft had published a fixed build: a later lookup of the same CVE from another source replaced the stored fix with an empty one. A fix recorded by one source is now kept when another source has none, and sits beside that source's own fix. The next vulnerability scan restores the fixed builds that had been cleared.
+
+**"Fix this endpoint" tells a server problem from a network problem.** When an endpoint cannot find or trust the server, the button now checks the server's own public address from the server itself and says whether the fault is on the server or on the endpoint's network.
+
+**Re-running the installer keeps what you turned on.** Running the server installer again without the enable options no longer switches off the update broker, scheduled backup or app discovery that were already on.
+
+**The agent no longer reports a false critical on its install folder.** A correctly locked-down install folder was being reported as a problem at every check-in. This ships in the agent.
+
+**The raw configuration dialog explains each setting.** Under the JSON, every known setting is listed with what it does and what changing it risks, and the find box narrows that list too.
+
+**Queued jobs can be seen and cancelled.** The "queued jobs not yet cleared" dialog on Core Status now lists each job with its target and lets an administrator cancel it with a reason; the cancellation is recorded in the audit log.
+
+**Three more plain-language causes in "Fix this endpoint".** A blocked install folder, a WinGet timeout and a licence problem now each say what happened and what to do next.
+
+**A used execution ticket is replaced instead of served again.** When an endpoint reports that a Conform ticket was already used, the server drops it so a fresh one is issued, rather than retrying the same one.
+
+**No more console error on Settings pages.** An unknown page name in the panel-layout lookup no longer returns an error.
+
+## v26.12.23 - VulnCheck token is picked up after saving
+
+**VulnCheck NVD++ now starts working as soon as the token is saved.** A token saved from Settings or the setup wizard was stored correctly, but a server whose configuration did not yet list a token file reported VulnCheck as not configured and did not use it. The server now reads the default token location when the configuration does not name one, and new configurations name it.
+
 ## v26.12.22 - Animated progress in maintenance dialogs
 
 **Progress you can see moving.** The Update to latest, toolkit update, restart, backup and restore dialogs now show a spinning marker on the step that is running and a tick that pops in when a step finishes, the same as Deploy agents. People who ask their system for reduced motion see no movement.

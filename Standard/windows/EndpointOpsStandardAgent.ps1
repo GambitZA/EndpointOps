@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '26.12.22'
+$AgentVersion = '26.12.24'
 $UpdateSignatureAlgorithm = 'rsa-pkcs1v15-sha256'
 $UpdateSignatureCanonicalization = 'json-sort-keys-no-whitespace-v1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -3059,7 +3059,7 @@ function Get-AgentInstallRootAclProblems {
     } catch {
         [void]$problems.Add("its ACL could not be read: $($_.Exception.Message)")
     }
-    return ,$problems.ToArray()
+    return $problems.ToArray()
 }
 
 function Protect-AgentInstallRoot {
@@ -6413,8 +6413,8 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCC9bLisK3/Ne7wI
-# Fxl3dhFl7HnZUgeJzGpgEE6p25Q/r6CCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAjUIY50KGa7pB7
+# k9Z8ZF5d6mLULWkCBycv8Pr1BG5H1KCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -6434,12 +6434,12 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIMGd
-# VBXFooyZoRxUKXBG7QF75jrs+zxQWUwp7jOWsS26MA0GCSqGSIb3DQEBAQUABIIB
-# AGdQdfCQya+wm4UAcy+CTBppIPwiZSUUrKr9LC8qGUzo58Wz+kW1wtNWRvikUsci
-# iTUmgBL5AiEBL3i6EFYW1+aGLXQLDv0bnWZqeSyXnG7if9cAtRHLW9NRfnDIrC1p
-# 427D7uXPtYuoF74UAznh2fSdMl7kyzLw/zwgaM8LNVJYmGEUzo1x3WeXMZYPPbNN
-# FmXq5bS7lm5DTfOvNhpS79IKJ21ipEPWA8JgDXUOfP0Uuy7/OA/4lSWhm4oQvjlQ
-# L9W/TrDCqag31Fft+zR3g9mpAGuhN012khhuFYaqf/8IKV2jkxgn4wPEhAjQ9XJz
-# sd3/VdKXlvkxU5W64x4yPss=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIEoX
+# QgomIg2hkZVVA4haCsZ2VzI7jML3a53m5v6Sas/JMA0GCSqGSIb3DQEBAQUABIIB
+# AIKLM4ElpJM5Vd9147WYAuCxk2JmDxktVb0XcW735B/pCbrr5YDeObijR4NH5JZY
+# Sd5nkR1H9C2iKZ9JbWfNjho5NN05KEPkpnhpLeE3n1p/IZBGxdzR/KVCpXK3oQY5
+# VWNyqZkyDEOM0IhmV+McV2Ubl6EV7RgtAGgfsMXtRO2LdI7yMaCNJbzzFv3fMrmu
+# IyuxuI3fkl97yLedK2ZsgnHWhRUNPbO9izgNXrcXBpZ2qc5WoNPRwGNOgkxOPm/P
+# eZ8Ber7NiwGv2UgkpIzOcvvGhJZz2djcy+W4S9k4t5RM68e8PZ1oCOG1WGpygZi7
+# GHfK2ndiCy/xJYu9CMXvvJE=
 # SIG # End signature block

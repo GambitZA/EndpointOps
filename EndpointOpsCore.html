@@ -62,7 +62,7 @@ window.euBoot={n:0,flushed:true,settled:false,begin:function(){this.n++;this.flu
    in plain words, which role the page needs. Unknown roles (sign-in off, or /api/auth/me not answered) gate nothing, and
    the server enforces every route regardless. */
 (function(){
-  /*roleGates:begin*/var GATES={"admin":["GET /api/admin/about/status","GET /api/admin/ad-discovery","GET /api/admin/agent-update-trust/status","GET /api/admin/api-tokens/list","GET /api/admin/break-glass/status","GET /api/admin/config/best-practice","GET /api/admin/config/history","GET /api/admin/conform/brokers","GET /api/admin/conform/endpoint-state","GET /api/admin/conform/policies","GET /api/admin/conform/policy-holds","GET /api/admin/conform/readiness","GET /api/admin/conform/script-authoring","GET /api/admin/conform/script-library","GET /api/admin/conform/signer-download","GET /api/admin/core-metrics","GET /api/admin/core-status","GET /api/admin/dependencies/status","GET /api/admin/discovery/unmanaged","GET /api/admin/exclusion-reviews","GET /api/admin/fleet-reports/local-admins","GET /api/admin/fs/list","GET /api/admin/local-users/list","GET /api/admin/proxy-cache/provision-status","GET /api/admin/selfcheck","GET /api/admin/support-bundle/preview","GET /api/admin/system/diagram/architecture","GET /api/admin/system/diagram/dataflow","GET /api/admin/system/status","GET /api/admin/toolkit/status","GET /api/admin/troubleshooter/categories","GET /api/auth/sessions","GET /api/config","POST /api/admin/ad-discovery/run","POST /api/admin/ad-discovery/settings","POST /api/admin/agent-update-trust/request-change","POST /api/admin/api-tokens/create","POST /api/admin/api-tokens/revoke","POST /api/admin/auth/revoke-all-sessions","POST /api/admin/auth/revoke-sessions","POST /api/admin/break-glass/designate","POST /api/admin/conform/dispatch-halt","POST /api/admin/conform/high-risk-hold","POST /api/admin/conform/policies","POST /api/admin/conform/script-authoring/close","POST /api/admin/conform/script-authoring/open","POST /api/admin/conform/script-library","POST /api/admin/conform/script-library/build","POST /api/admin/conform/script-scan","POST /api/admin/conform/trust-pin/approval","POST /api/admin/conform/trust-pin/approval-request","POST /api/admin/conform/trust-pin/inspect","POST /api/admin/conform/trust-pin/request","POST /api/admin/conform/trust-pin/status","POST /api/admin/dependencies/update","POST /api/admin/discovery/label","POST /api/admin/exclusion-reviews/set","POST /api/admin/fleet-reports/settings/set","POST /api/admin/licensing/api-key","POST /api/admin/licensing/test-connection","POST /api/admin/local-users/delete","POST /api/admin/local-users/reset-mfa","POST /api/admin/local-users/reset-password","POST /api/admin/local-users/upsert","POST /api/admin/log-forwarding/wazuh/token","POST /api/admin/proxy-cache/delete","POST /api/admin/proxy-cache/list","POST /api/admin/proxy-cache/mirror-domains/auto-accept-winget","POST /api/admin/proxy-cache/mirror-domains/delete","POST /api/admin/proxy-cache/mirror-domains/list","POST /api/admin/proxy-cache/mirror-domains/set","POST /api/admin/proxy-cache/mirror-rejections/dismiss","POST /api/admin/proxy-cache/mirror-rejections/list","POST /api/admin/proxy-cache/node","POST /api/admin/proxy-cache/pin-node","POST /api/admin/proxy-cache/purge","POST /api/admin/resolution/case/transition","POST /api/admin/resolution/rule/decide","POST /api/admin/software-watch/settings","POST /api/admin/software/catalog/refresh","POST /api/admin/standard/agent-uninstall-job","POST /api/admin/standard/agent-uninstall-job/preview","POST /api/admin/standard/agent-update-job/preview","POST /api/admin/standard/endpoint/approve","POST /api/admin/standard/endpoint/delete","POST /api/admin/standard/endpoint/reactivate","POST /api/admin/support-bundle","POST /api/admin/system/dependencies-update","POST /api/admin/troubleshooter/fix","POST /api/admin/troubleshooter/run","POST /api/admin/vulnerability-scanning/nvd-key","POST /api/admin/vulnerability-scanning/run-now","POST /api/admin/vulnerability-scanning/third-party-discovery/approve","POST /api/admin/vulnerability-scanning/third-party-discovery/reject","POST /api/admin/vulnerability-scanning/third-party-discovery/run","POST /api/admin/vulnerability-scanning/vulncheck-token","POST /api/auth/sessions/revoke","POST /api/config","POST /api/logo"],"deployer,operator,standardadmin":["POST /api/admin/standard/endpoint/tags"],"deployer,operator,standardadmin,viewer":["GET /api/admin/agent-update/rollout","GET /api/admin/standard/groups","GET /api/admin/standard/status","GET /api/admin/standard/tags"],"deployer,operator,viewer":["GET /api/admin/conformance/history","GET /api/admin/dashboards","GET /api/admin/eol-data/status","GET /api/admin/expiry-radar","GET /api/admin/fleet-reports/findings","GET /api/admin/fleet-reports/lifecycle","GET /api/admin/fleet-reports/settings","GET /api/admin/health/quiet-endpoints","GET /api/admin/metrics/history","GET /api/admin/operations","GET /api/admin/overview/enforcement","GET /api/admin/resolution/cases","GET /api/admin/resolution/rules","GET /api/admin/sbom","GET /api/admin/software-watch","GET /api/admin/software/catalog","GET /api/admin/software/catalog/validate","GET /api/admin/software/installer-candidates","GET /api/admin/standard/agent-logs","GET /api/admin/update-history","GET /api/admin/vulnerabilities","GET /api/admin/vulnerabilities/by-cve","GET /api/admin/vulnerabilities/history","GET /api/admin/vulnerabilities/severity-breakdown","GET /api/admin/vulnerabilities/top","GET /api/admin/vulnerability-scanning/status","GET /api/admin/vulnerability-scanning/third-party-discovery/candidates","GET /api/admin/vulnerability-scanning/third-party-discovery/status","GET /api/panel-layout","GET /api/preferences","GET /api/reports/endpoint-brief.pdf","GET /api/reports/vulnerability-brief.pdf","GET /api/reports/weekly-health.html","GET /api/reports/weekly-health.pdf","POST /api/admin/dashboards","POST /api/panel-layout/reset","POST /api/panel-layout/save","POST /api/preferences/save"],"deployer,standardadmin":["POST /api/admin/agent-update/rollout","POST /api/admin/standard/agent-update-job","POST /api/admin/standard/enrollment-package","POST /api/admin/standard/enrollment-token","POST /api/admin/standard/enrollment-token/delete","POST /api/admin/standard/enrollment-token/revoke"],"patchadmin":["GET /api/admin/patch-policy","POST /api/admin/patch-policy"],"patchadmin,standardadmin":["POST /api/admin/deployment/rollout-pause"],"securityauditor,standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/list"],"securityauditor,systemadmin":["GET /api/admin/audit/logs","GET /api/admin/log-forwarding/wazuh/status","GET /api/reports/endpoints.pdf","POST /api/admin/log-forwarding/wazuh/test"],"standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/reveal"],"systemadmin":["POST /api/admin/system/backup","POST /api/admin/system/os-update","POST /api/admin/system/restore","POST /api/admin/system/restore-rehearsal","POST /api/admin/system/toolkit-git-update","POST /api/admin/system/toolkit-update"]};/*roleGates:end*/
+  /*roleGates:begin*/var GATES={"admin":["GET /api/admin/about/status","GET /api/admin/ad-discovery","GET /api/admin/agent-update-trust/status","GET /api/admin/api-tokens/list","GET /api/admin/break-glass/status","GET /api/admin/config/best-practice","GET /api/admin/config/history","GET /api/admin/conform/brokers","GET /api/admin/conform/endpoint-state","GET /api/admin/conform/policies","GET /api/admin/conform/policy-holds","GET /api/admin/conform/readiness","GET /api/admin/conform/script-authoring","GET /api/admin/conform/script-library","GET /api/admin/conform/signer-download","GET /api/admin/core-metrics","GET /api/admin/core-status","GET /api/admin/dependencies/status","GET /api/admin/discovery/unmanaged","GET /api/admin/exclusion-reviews","GET /api/admin/fleet-reports/local-admins","GET /api/admin/fs/list","GET /api/admin/local-users/list","GET /api/admin/proxy-cache/provision-status","GET /api/admin/selfcheck","GET /api/admin/support-bundle/preview","GET /api/admin/system/diagram/architecture","GET /api/admin/system/diagram/dataflow","GET /api/admin/system/status","GET /api/admin/toolkit/status","GET /api/admin/troubleshooter/categories","GET /api/auth/sessions","GET /api/config","POST /api/admin/ad-discovery/run","POST /api/admin/ad-discovery/settings","POST /api/admin/agent-update-trust/request-change","POST /api/admin/api-tokens/create","POST /api/admin/api-tokens/revoke","POST /api/admin/auth/revoke-all-sessions","POST /api/admin/auth/revoke-sessions","POST /api/admin/break-glass/designate","POST /api/admin/conform/dispatch-halt","POST /api/admin/conform/high-risk-hold","POST /api/admin/conform/policies","POST /api/admin/conform/script-authoring/close","POST /api/admin/conform/script-authoring/open","POST /api/admin/conform/script-library","POST /api/admin/conform/script-library/build","POST /api/admin/conform/script-scan","POST /api/admin/conform/trust-pin/approval","POST /api/admin/conform/trust-pin/approval-request","POST /api/admin/conform/trust-pin/inspect","POST /api/admin/conform/trust-pin/request","POST /api/admin/conform/trust-pin/status","POST /api/admin/dependencies/update","POST /api/admin/discovery/label","POST /api/admin/exclusion-reviews/set","POST /api/admin/fleet-reports/settings/set","POST /api/admin/licensing/api-key","POST /api/admin/licensing/test-connection","POST /api/admin/local-users/delete","POST /api/admin/local-users/reset-mfa","POST /api/admin/local-users/reset-password","POST /api/admin/local-users/upsert","POST /api/admin/log-forwarding/wazuh/token","POST /api/admin/proxy-cache/delete","POST /api/admin/proxy-cache/list","POST /api/admin/proxy-cache/mirror-domains/auto-accept-winget","POST /api/admin/proxy-cache/mirror-domains/delete","POST /api/admin/proxy-cache/mirror-domains/list","POST /api/admin/proxy-cache/mirror-domains/set","POST /api/admin/proxy-cache/mirror-rejections/dismiss","POST /api/admin/proxy-cache/mirror-rejections/list","POST /api/admin/proxy-cache/node","POST /api/admin/proxy-cache/pin-node","POST /api/admin/proxy-cache/purge","POST /api/admin/resolution/case/transition","POST /api/admin/resolution/rule/decide","POST /api/admin/software-watch/settings","POST /api/admin/software/catalog/refresh","POST /api/admin/standard/agent-uninstall-job","POST /api/admin/standard/agent-uninstall-job/preview","POST /api/admin/standard/agent-update-job/preview","POST /api/admin/standard/endpoint/approve","POST /api/admin/standard/endpoint/delete","POST /api/admin/standard/endpoint/reactivate","POST /api/admin/support-bundle","POST /api/admin/system/dependencies-update","POST /api/admin/troubleshooter/fix","POST /api/admin/troubleshooter/run","POST /api/admin/vulnerability-scanning/nvd-key","POST /api/admin/vulnerability-scanning/run-now","POST /api/admin/vulnerability-scanning/third-party-discovery/approve","POST /api/admin/vulnerability-scanning/third-party-discovery/reject","POST /api/admin/vulnerability-scanning/third-party-discovery/run","POST /api/admin/vulnerability-scanning/vulncheck-token","POST /api/auth/sessions/revoke","POST /api/config","POST /api/logo"],"deployer,operator,standardadmin":["GET /api/admin/jobs/queued","POST /api/admin/self-reachability","POST /api/admin/standard/endpoint/tags"],"deployer,operator,standardadmin,viewer":["GET /api/admin/agent-update/rollout","GET /api/admin/standard/groups","GET /api/admin/standard/status","GET /api/admin/standard/tags"],"deployer,operator,viewer":["GET /api/admin/conformance/history","GET /api/admin/dashboards","GET /api/admin/eol-data/status","GET /api/admin/expiry-radar","GET /api/admin/fleet-reports/findings","GET /api/admin/fleet-reports/lifecycle","GET /api/admin/fleet-reports/settings","GET /api/admin/health/quiet-endpoints","GET /api/admin/metrics/history","GET /api/admin/operations","GET /api/admin/overview/enforcement","GET /api/admin/resolution/cases","GET /api/admin/resolution/rules","GET /api/admin/sbom","GET /api/admin/software-watch","GET /api/admin/software/catalog","GET /api/admin/software/catalog/validate","GET /api/admin/software/installer-candidates","GET /api/admin/standard/agent-logs","GET /api/admin/update-history","GET /api/admin/vulnerabilities","GET /api/admin/vulnerabilities/by-cve","GET /api/admin/vulnerabilities/history","GET /api/admin/vulnerabilities/severity-breakdown","GET /api/admin/vulnerabilities/top","GET /api/admin/vulnerability-scanning/status","GET /api/admin/vulnerability-scanning/third-party-discovery/candidates","GET /api/admin/vulnerability-scanning/third-party-discovery/status","GET /api/panel-layout","GET /api/preferences","GET /api/reports/endpoint-brief.pdf","GET /api/reports/vulnerability-brief.pdf","GET /api/reports/weekly-health.html","GET /api/reports/weekly-health.pdf","POST /api/admin/dashboards","POST /api/panel-layout/reset","POST /api/panel-layout/save","POST /api/preferences/save"],"deployer,standardadmin":["POST /api/admin/agent-update/rollout","POST /api/admin/jobs/cancel","POST /api/admin/standard/agent-update-job","POST /api/admin/standard/enrollment-package","POST /api/admin/standard/enrollment-token","POST /api/admin/standard/enrollment-token/delete","POST /api/admin/standard/enrollment-token/revoke"],"patchadmin":["GET /api/admin/patch-policy","POST /api/admin/patch-policy"],"patchadmin,standardadmin":["POST /api/admin/deployment/rollout-pause"],"securityauditor,standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/list"],"securityauditor,systemadmin":["GET /api/admin/audit/logs","GET /api/admin/log-forwarding/wazuh/status","GET /api/reports/endpoints.pdf","POST /api/admin/log-forwarding/wazuh/test"],"standardadmin,systemadmin":["POST /api/admin/bitlocker-escrow/reveal"],"systemadmin":["POST /api/admin/system/backup","POST /api/admin/system/os-update","POST /api/admin/system/restore","POST /api/admin/system/restore-rehearsal","POST /api/admin/system/toolkit-git-update","POST /api/admin/system/toolkit-update"]};/*roleGates:end*/
   var base=window.fetch;if(typeof base!=='function')return;
   var need={},roles=null,settle,me=new Promise(function(r){settle=r;});
   Object.keys(GATES).forEach(function(k){GATES[k].forEach(function(route){need[route]=k.split(',');});});
@@ -8068,6 +8068,30 @@ Set `UpdateProxyCache.Enabled=false`, save the config and sync it to endpoints. 
         <pre class="docText"># EndpointOps changelog
 
 What changed in each release, newest first. Earlier releases are not listed.
+
+## v26.12.24 - Windows vulnerability fixes stay visible
+
+**Windows findings show their fixed build again.** A Windows vulnerability could show "No fix yet" even though Microsoft had published a fixed build: a later lookup of the same CVE from another source replaced the stored fix with an empty one. A fix recorded by one source is now kept when another source has none, and sits beside that source's own fix. The next vulnerability scan restores the fixed builds that had been cleared.
+
+**"Fix this endpoint" tells a server problem from a network problem.** When an endpoint cannot find or trust the server, the button now checks the server's own public address from the server itself and says whether the fault is on the server or on the endpoint's network.
+
+**Re-running the installer keeps what you turned on.** Running the server installer again without the enable options no longer switches off the update broker, scheduled backup or app discovery that were already on.
+
+**The agent no longer reports a false critical on its install folder.** A correctly locked-down install folder was being reported as a problem at every check-in. This ships in the agent.
+
+**The raw configuration dialog explains each setting.** Under the JSON, every known setting is listed with what it does and what changing it risks, and the find box narrows that list too.
+
+**Queued jobs can be seen and cancelled.** The "queued jobs not yet cleared" dialog on Core Status now lists each job with its target and lets an administrator cancel it with a reason; the cancellation is recorded in the audit log.
+
+**Three more plain-language causes in "Fix this endpoint".** A blocked install folder, a WinGet timeout and a licence problem now each say what happened and what to do next.
+
+**A used execution ticket is replaced instead of served again.** When an endpoint reports that a Conform ticket was already used, the server drops it so a fresh one is issued, rather than retrying the same one.
+
+**No more console error on Settings pages.** An unknown page name in the panel-layout lookup no longer returns an error.
+
+## v26.12.23 - VulnCheck token is picked up after saving
+
+**VulnCheck NVD++ now starts working as soon as the token is saved.** A token saved from Settings or the setup wizard was stored correctly, but a server whose configuration did not yet list a token file reported VulnCheck as not configured and did not use it. The server now reads the default token location when the configuration does not name one, and new configurations name it.
 
 ## v26.12.22 - Animated progress in maintenance dialogs
 
@@ -24070,6 +24094,25 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       plain:function(){return 'Each Conform ticket can authorise one change on one endpoint. The server offered a ticket that had already been used, and the endpoint refused it. Nothing was changed.';},
       steps:function(){return ['Nothing needs doing on the endpoint. The server fetches fresh tickets every 30 minutes and the policy runs again with the new one.',
         'To fetch them now, run this on the server as root: systemctl start endpointops-conform-ticket-refresh.service',AFTER];}},
+    {id:'installroot',test:/install root .*(writable|could not be secured|not secure)|refusing to install .*install root/i,
+      title:'The agent\'s install folder is not locked down',who:'You, on the endpoint',blocksJobs:true,
+      plain:function(){return 'The agent checks that only SYSTEM and Administrators can change its install folder. Someone else can, and the agent could not fix the permissions, so it refuses to install software from settings stored there.';},
+      steps:function(){return ['On the endpoint, open an elevated PowerShell and run: icacls "C:\\ProgramData\\EndpointOps". Look for any entry other than SYSTEM and Administrators with write or modify access.',
+        'Remove that access (icacls "C:\\ProgramData\\EndpointOps" /remove <account>), or re-run the agent installer from Deploy agents, which resets the permissions.',
+        'If an account keeps getting added back, find what adds it (a deployment tool or a login script) before re-running.',AFTER];}},
+    {id:'winget',test:/winget(: direct upgrade of .*)? ?(failed|installation failed)|winget .*exit(ed with)? (code )?\d+|winget cache.*(failed|did not finish)/i,
+      title:'A WinGet update did not install',who:'You, on the endpoint',blocksJobs:false,
+      plain:function(){return 'WinGet was asked to update an application and stopped with an error. The application stays on its old version, and the agent tries again on its next run.';},
+      steps:function(){return ['Read the exit code in the failure text. A code of 124 means the update did not finish within its time limit and was stopped; anything else is WinGet\'s own error code.',
+        'On the endpoint, run the same update by hand in an elevated PowerShell: winget upgrade --id <package id> --silent --accept-package-agreements. The message it prints names the real cause, such as the application being open or an installer that needs a reboot.',
+        'WinGet keeps detailed logs in %LOCALAPPDATA%\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalState\\DiagOutputDir.',
+        'If the application is running, close it and let the agent retry. If the package no longer exists in WinGet, remove it from the update list.',AFTER];}},
+    {id:'licence',test:/licen[cs]e .*(refus|reject|expired|invalid|not valid|revoked)|(refus|reject|expired|invalid|revoked) .*licen[cs]e|licensing authority/i,
+      title:'A licence check was refused',who:'You',blocksJobs:false,
+      plain:function(){return 'Conform features run only with a valid licence. The licence check was refused, so the change that needs it did not run. Nothing was changed on the endpoint.';},
+      steps:function(){return ['Open Licensing in the console and check that the licence is present, has not expired and covers this feature.',
+        'If it has expired or was replaced, apply the current licence there, then press Verify.',
+        'If the licence looks right, check that the server can reach the licensing service (the licence poll runs every few hours) and that its clock is correct.',AFTER];}},
     {id:'tls',test:/trust relationship|SSL\/TLS|SecureChannelFailure|certificate/i,
       title:'The endpoint does not trust the server\'s certificate',who:'You',blocksJobs:true,
       plain:function(c){return 'The endpoint could not set up a trusted connection'+(c.host?' to '+c.host:'')+'. The usual cause is that the server\'s certificate was replaced after this endpoint enrolled.';},
@@ -27614,6 +27657,18 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
         },function(err){return {o:'failed',msg:'Could not read the endpoint again: '+msg(err)};});
       }};
   }
+  function stepServerCheck(){
+    return {id:'serverself',title:'Check the server\'s own address',change:false,soft:true,
+      what:'Looks up the server\'s public name and checks its certificate from the server itself, so the console can tell a server problem from a problem on the endpoint\'s network. Changes nothing.',
+      run:function(){
+        return V.api.send('/api/admin/self-reachability',{body:{}}).then(function(r){
+          var d=(r&&r.body)||{};
+          if(d.Verdict==='fine')return {o:'nochange',msg:d.Message};
+          if(d.Verdict==='unconfigured')return {o:'nochange',msg:d.Message};
+          return {o:'nochange',msg:'The server has the problem, not the endpoint. '+(d.Message||'')};
+        },function(err){return {o:'failed',msg:'The server could not check its own address: '+msg(err)};});
+      }};
+  }
   function stepRetry(cases){
     var n=cases.length;
     return {id:'retry',title:'Try again on '+plural(n,'Conform case')+' that gave up',change:true,
@@ -27663,6 +27718,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       var ex=r[0],bad=r[1],steps=[stepRead(false)],cause=V.causes?V.causes.of(e):null;
       if(cause)found.push('The agent reported: '+cause.title+'. '+cause.plain);
       if(bad.length)found.push(plural(bad.length,'Conform policy')+' failed or gave up on this endpoint: '+bad.slice(0,3).map(function(p){return p.Capability||p.Id;}).join(', ')+'.');
+      if(cause&&(cause.id==='tls'||cause.id==='dns'||cause.id==='unreachable'))steps.push(stepServerCheck());
       if(ex.length)steps.push(stepRetry(ex));
       else if(bad.length)notes.push('A Conform policy failed here, but no case is waiting to be retried. The agent runs policies again by itself at its next check-in; the console cannot start one.');
       if(oldAgent(e)){
@@ -29270,6 +29326,8 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   var V=window.__DV; if(!V) return;
   var X=V.X,esc=V.esc;
   var feed=null,err='',timer=null,busy=false,form={kind:'',reason:'',err:''};
+  var QJ={state:'idle',jobs:[],total:0,err:'',cancel:'',reason:'',busy:false,msg:''};
+  var QURL='/api/admin/jobs/queued',QCANCEL='/api/admin/jobs/cancel';
   var URL='/api/admin/operations',HALT='/api/admin/conform/dispatch-halt',ROLL='/api/admin/agent-update/rollout';
 
   /* What the signed-in role may do. A role that cannot read the feed is told so plainly, and a button it cannot use is not drawn. */
@@ -29407,10 +29465,36 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       does:['Endpoints that have not updated yet are held on their current version.'],doesnt:['Endpoints already updated stay updated.'],
       go:'Pause rollout',url:ROLL,body:function(r){return {action:'pause',Reason:r};},step:{action:'agent-update-rollout-pause',prompt:'Confirm pausing the agent rollout with your authenticator.\n\nEnter your current 6-digit code:'},done:'Agent rollout paused'}
   };
+  function loadJobs(){
+    if(!can('GET',QURL)){QJ.state='denied';return Promise.resolve();}
+    QJ.state='loading';
+    return V.api.get(QURL).then(function(d){QJ.jobs=(d&&d.Jobs)||[];QJ.total=(d&&d.Total)||QJ.jobs.length;QJ.state='ok';QJ.err='';},function(e){QJ.state='failed';QJ.err=(e&&e.message)||'unknown error';}).then(function(){V.render();});
+  }
+  function jobsTable(){
+    if(QJ.state==='idle'){loadJobs();return '<p class="mut">Reading the queue…</p>';}
+    if(QJ.state==='loading')return '<p class="mut">Reading the queue…</p>';
+    if(QJ.state==='denied')return '<p class="mut">Your role cannot list queued jobs.</p>';
+    if(QJ.state==='failed')return '<div class="status bad" role="alert">The queue could not be read: '+esc(QJ.err)+'. Try again in a moment.</div>';
+    if(!QJ.jobs.length)return '<p class="mut">No job is waiting to be collected.</p>';
+    var canCancel=can('POST',QCANCEL);
+    return '<div class="tblBox"><table class="tbl"><thead><tr><th>Job</th><th>For</th><th>Queued by</th><th>Queued</th>'+(canCancel?'<th></th>':'')+'</tr></thead><tbody>'
+      +QJ.jobs.map(function(j){return '<tr data-job="'+esc(j.Id)+'"><td>'+esc(j.Type+(j.Action?' · '+j.Action:''))+'</td><td>'+esc(j.Target)+'</td><td>'+esc(j.QueuedBy||'—')+'</td><td>'+esc(j.QueuedAt||'—')+'</td>'
+        +(canCancel?'<td><button type="button" class="btn2 sm danger" data-act="now:jobcancel='+esc(j.Id)+'">Cancel</button></td>':'')+'</tr>';}).join('')
+      +'</tbody></table></div>'+(QJ.total>QJ.jobs.length?'<p class="mut">Showing '+QJ.jobs.length+' of '+QJ.total+'.</p>':'');
+  }
+  X.modals.nowjobcancel=function(id){
+    var j=QJ.jobs.filter(function(x){return x.Id===id;})[0]||{Id:id,Type:'Job',Target:''};
+    var h='<p>Cancel <b>'+esc(j.Type+(j.Action?' · '+j.Action:''))+'</b> for <b>'+esc(j.Target)+'</b>? No endpoint will collect it. A job an endpoint has already collected is not recalled.</p>'
+      +'<label class="nowReason"><span>Why are you cancelling it? It is recorded in the audit log.</span><input id="nowReason" class="inp" maxlength="512" autocomplete="off" value="'+esc(QJ.reason)+'"></label>'
+      +(QJ.msg?'<div class="status bad" role="alert">'+esc(QJ.msg)+'</div>':'')
+      +'<div class="acts"><button type="button" class="btn2 danger" data-act="now:jobgo='+esc(id)+'"'+(QJ.busy?' disabled':'')+'>'+(QJ.busy?'Cancelling…':'Cancel this job')+'</button><button type="button" class="btn2" data-act="open:nowjobs=">Keep it</button></div>';
+    return V.mbox('Cancel a queued job','',h);
+  };
   X.modals.nowjobs=function(){
     var j=ops().filter(function(o){return o.Id==='queued-jobs';})[0];
     var h='<p>'+esc(j?(j.Count+' job'+(j.Count===1?' is':'s are')+' waiting to be collected: '+plainDetail(j.Detail)):'Nothing is queued right now.')+'</p>'
       +'<p>A queued job is work you asked for, such as an agent update, that the server holds until the endpoint next checks in and collects it. Each job clears by itself the moment its endpoint collects it, so a job for an endpoint that is switched off or offline stays here until it comes back.</p>'
+      +jobsTable()
       +'<p>If the number is not going down, look for endpoints that have not checked in recently, or for a paused rollout, which holds every job until you resume it. Use Deploy agents to see rollout state and to resume.</p>'
       +'<div class="acts"><button type="button" class="btn2 pri" data-act="go:deploy">Open Deploy agents</button><button type="button" class="btn2" data-act="go:endpoints">Open Endpoint inventory</button><button type="button" class="btn2" data-act="close:1">Close</button></div>';
     return V.mbox('Queued jobs','',h);
@@ -29444,6 +29528,18 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       form={kind:v,reason:reason,err:''};
       if(!reason){form.err='Enter a reason first. It is recorded in the audit log.';V.render();return;}
       V.doAct('close:1');send(v,reason);return;
+    }
+    if(k==='jobcancel'){QJ.cancel=v;QJ.reason='';QJ.msg='';V.doAct('open:nowjobcancel='+v);return;}
+    if(k==='jobgo'){
+      var ji=document.getElementById('nowReason'),jr=ji?ji.value.trim():'';
+      QJ.reason=jr;
+      if(!jr){QJ.msg='Enter a reason first. It is recorded in the audit log.';V.render();return;}
+      QJ.busy=true;QJ.msg='';V.render();
+      V.api.send(QCANCEL,{body:{JobId:v,Reason:jr}}).then(function(r){
+        if(r&&r.cancelled){QJ.busy=false;return;}
+        QJ.busy=false;V.api.say('Queued job cancelled','good');QJ.state='idle';V.doAct('open:nowjobs=');load();
+      },function(e){QJ.busy=false;QJ.msg='Cancelling failed: '+((e&&e.message)||'unknown error');V.render();});
+      return;
     }
     if(k==='pause'){form={kind:v,reason:'',err:''};V.doAct('open:nowstop='+v);return;}
     if(k==='resume')resume(v);
@@ -32567,6 +32663,17 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
     box.innerHTML=rows.length?'<ul class="stRawUl">'+rows.map(function(r){var n=r[1];return '<li class="stRawLi"><div><b>'+esc(n.label)+'</b> <span class="mono mut">'+esc(r[0][0])+'</span> <span class="stRawVal mono">= '+esc(show(r[0][1]))+'</span></div><div class="stFx">'+esc(n.effect)+'</div>'+(n.risk?'<div class="stRisk"><b>If you change it:</b> '+esc(n.risk)+'</div>':'')+'</li>';}).join('')+'</ul>'
       :'<p class="stRawMsg">'+(q?'No setting matches this filter.':'No known setting is in this JSON.')+'</p>';
   }
+  function explain(text,q){
+    var obj=null,err='';
+    try{obj=JSON.parse(text);}catch(e){err=(e&&e.message)||'invalid JSON';}
+    if(err||!obj||typeof obj!=='object')return {count:'',html:'<p class="stRawMsg" role="alert">The JSON cannot be read ('+esc(err||'it is not an object')+'), so no setting can be explained. Fix the JSON, or reload the settings from the server, then look here again.</p>'};
+    var qq=String(q||'').toLowerCase().trim(),known=[],other=0;
+    leaves(obj,'',[]).forEach(function(x){var n=settingName(x[0]);if(n.known)known.push([x,n]);else other++;});
+    var rows=known.filter(function(r){return !qq||(r[0][0]+' '+r[1].label+' '+r[1].effect).toLowerCase().indexOf(qq)>=0;});
+    return {count:rows.length+' shown. '+known.length+' known setting'+(known.length===1?'':'s')+' in this JSON'+(other?', '+other+' without an explanation yet':'')+'.',
+      html:rows.length?'<ul class="stRawUl">'+rows.map(function(r){var n=r[1];return '<li class="stRawLi"><div><b>'+esc(n.label)+'</b> <span class="mono mut">'+esc(r[0][0])+'</span> <span class="stRawVal mono">= '+esc(show(r[0][1]))+'</span></div><div class="stFx">'+esc(n.effect)+'</div>'+(n.risk?'<div class="stRisk"><b>If you change it:</b> '+esc(n.risk)+'</div>':'')+'</li>';}).join('')+'</ul>'
+        :'<p class="stRawMsg">'+(qq?'No setting matches this find text.':'No known setting is in this JSON.')+'</p>'};
+  }
   function ensureRaw(){
     var sec=document.querySelector('section[data-tabpanel="raw"]'),ta=document.getElementById('rawJson');
     if(!sec||!ta||!sec.getClientRects().length)return;
@@ -32585,6 +32692,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   }
   setInterval(ensureRaw,400);
   V.settingNames.paintRaw=ensureRaw;
+  V.settingNames.explain=explain;
 })();
 
 /* Bridge: the Settings hub (tab settingshub). One calm page of rows; each row opens a dialog that holds the real settings.
@@ -32943,13 +33051,18 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
       return lendSlot('cfgreqa',[function(){var o=q1('#openRequired');return o&&o.parentNode;},'#requiredStatus','#requiredRaw'])
         +sub('stAdv',K.sec('Fields of each entry')+lendSlot('cfgreqh',['[data-tabpanel="required"] .helpPanel']))+host('cfgreq');}});
   function rawText(){var f=core('refreshRaw');if(f)try{f();}catch(e){}var t=document.getElementById('rawJson');return t?String(t.value||''):'';}
+  function rawExplain(){
+    var x=V.settingNames&&V.settingNames.explain?V.settingNames.explain(rawText(),RAWQ):null;
+    if(!x)return '';
+    return '<section class="stRaw" aria-label="What the settings in this JSON do"><h3 class="stRawH">What the settings in this JSON do</h3><p class="stRawP">Each known setting in the JSON above, with what it does and what changing it risks. The find box above narrows this list too.</p><div id="stRawXCount" class="stRawP" role="status">'+esc(x.count)+'</div><div id="stRawXList">'+x.html+'</div></section>';
+  }
   function rawShown(){var ls=rawText().split('\n'),qq=RAWQ.trim().toLowerCase();return qq?ls.filter(function(l){return l.toLowerCase().indexOf(qq)>=0;}):ls;}
   def('cfgraw',{icon:'log',title:'Raw config JSON',sub:'The whole config, read only here',desc:'The whole configuration. Read only in this view.',tab:'raw',back:'cfg',hidden:1,wide:1,nosave:1,
     body:function(){
       var s=rawShown();
       return K.acts(btn('st:raw=refresh','Refresh')+btn('st:raw=copy','Copy')+btn('open:sh=cfgrawedit','Edit and apply JSON…'))
         +'<div class="shFind shFindIn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="stRawQ" type="search" value="'+esc(RAWQ)+'" placeholder="Find in JSON" aria-label="Find in JSON"></div>'
-        +'<pre class="shCode shCodeTall" id="stRawPre" tabindex="0" aria-label="Raw config JSON, read only">'+esc(s.join('\n')||'No line matches.')+'</pre>';}});
+        +'<pre class="shCode shCodeTall" id="stRawPre" tabindex="0" aria-label="Raw config JSON, read only">'+esc(s.join('\n')||'No line matches.')+'</pre>'+rawExplain();}});
   def('cfgrawedit',{icon:'log',title:'Edit raw config JSON',desc:'Applying replaces the form values with this JSON. Save then commits them.',tab:'raw',back:'cfgraw',hidden:1,wide:1,lend:'raw',
     body:function(){return lendSlot('cfgrawedit',['#rawJson','#applyRaw','#refreshRaw']);}});
   def('cfgval',{icon:'scan',title:'Validate',sub:'Check the config for problems',desc:'Checks the current config for mistakes before they cause trouble.',tab:'validate',back:'cfg',hidden:1,nosave:1,
@@ -33211,7 +33324,7 @@ setTimeout(()=>{const activeTab=document.querySelector('.tab:not(.hidden)[data-t
   window.addEventListener('input',function(e){
     var t=e.target;if(!t||!t.id&&!t.closest)return;
     if(t.id==='stFind'){q=t.value;var l=document.getElementById('stNavList');if(l)l.innerHTML=navHtml();return;}
-    if(t.id==='stRawQ'){RAWQ=t.value;var p=document.getElementById('stRawPre');if(p){var s=rawShown();p.textContent=s.join('\n')||'No line matches.';}return;}
+    if(t.id==='stRawQ'){RAWQ=t.value;var p=document.getElementById('stRawPre');if(p){var s=rawShown();p.textContent=s.join('\n')||'No line matches.';}var xl=document.getElementById('stRawXList');if(xl&&V.settingNames&&V.settingNames.explain){var xx=V.settingNames.explain(rawText(),RAWQ);xl.innerHTML=xx.html;var xc=document.getElementById('stRawXCount');if(xc)xc.textContent=xx.count;}return;}
     if(t.id==='stFile'){
       FILEQ=t.value;var w=FILEQ.toLowerCase().trim();
       qa('.khRows .row',q1('#dvModal')||q1('#stPane')).forEach(function(r){var l=r.querySelector('label'),i=r.querySelector('input');
