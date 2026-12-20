@@ -19,6 +19,7 @@ Where to find things:
 - [Agent jobs](#agent-jobs)
 - [Backup and restore](#backup-and-restore)
 - [Checking that EndpointOps is healthy](#checking-that-endpointops-is-healthy)
+- [Core Status graphs and tile detail](#core-status-graphs-and-tile-detail)
 - [Hardware inventory](#hardware-inventory)
 - [BitLocker recovery-key escrow](#bitlocker-recovery-key-escrow)
 - [Firmware (BIOS/UEFI) updates](#firmware-biosuefi-updates)
@@ -77,7 +78,7 @@ The Tray Companion is a small Windows tray icon that shows update status and let
 - **Where:** **Settings > Tray companion**.
 - **Default:** on for the whole fleet. Windows Standard endpoints get it installed at check-in.
 - **Turn it off** for the whole fleet: clear **Tray companion enabled** and save.
-- **What a user can do:** see status and, if **Allow manual update request** is on, choose **Run updates now** or **Open update prompt** from the tray menu.
+- **What a user can do:** see their status on the tray card and choose **Check in now**, **Open update prompt** (while an update is waiting) or **Contact service desk** (when a service desk address is set). Right-click offers Get help, About and Exit.
 - **If the icon is missing:** the icon appears at the endpoint's next user logon, not right after install. If it still does not appear, check the endpoint's log at `C:\ProgramData\EndpointOpsStandard\Logs\EndpointOpsStandardAgent.log` and the file `C:\ProgramData\EndpointOpsStandard\State\tray-deployment-last.json`. A successful install leaves the tray script and `tray-config.json` under `C:\ProgramData\EndpointOpsStandard\`, the Task Scheduler task `\EndpointOps\EndpointOpsTray`, a Startup shortcut and an `HKLM\...\Run\EndpointOpsTray` fallback entry.
 
 ---
@@ -204,6 +205,25 @@ Custom locations for the endpoint and user files are not read by the rehearsal.
 - Backup recency warns after 36 hours and fails after 7 days.
 
 **Support bundle** builds one file for support. Nothing is built until you choose **Download support bundle**, and you see what is in it first. It holds versions, an allow-list of settings, the self-check and the last 100 warning or error log lines, with a manifest of SHA-256 values. You can untick any section. Names, addresses, paths, keys, tokens and passwords are left out of the settings, and log lines keep only plain words, small numbers and file paths. Each download is recorded in the audit log. Look through the bundle before you send it.
+
+---
+
+## Core Status graphs and tile detail
+
+**Where:** **Core Status** (Bridge).
+
+The four tiles at the top of Core Status show CPU, memory, disk and network for the server itself. The **Graphs** selector above them sets the time range for the small trend lines on all four tiles. It opens on the last 24 hours, read from the history the Core records every minute (even when no page is open). **Live** draws the last 2 minutes from this browser's own readings, one every 2 seconds, and nothing is recorded.
+
+Choose a tile to open its detail:
+
+1. Choose **Range** to change the time shown. This also changes the range on the page and on the tiles behind the dialog.
+2. Choose **Scale**. For CPU, memory and disk, **Fit to data** zooms the graph to the values shown and **0 to 100%** shows true proportions. For network, **Fit to data** zooms and **From zero** shows true proportions. A line under the graph states which scale is in use.
+3. Move the pointer over the graph (or focus it and use the arrow keys, Home and End) to read the time and value at that point.
+4. **Now**, **Average**, **Lowest** and **Peak** (with its time) are worked out from the points on the graph. CPU also lists the load averages, memory lists what is in use, disk lists each volume with a bar, and network lists current download and upload. Disk is recorded as one figure for the data volume. Network draws download and upload as two lines.
+
+Press **Esc** or **Close** to leave. Focus returns to the tile you chose.
+
+**If it shows no graph:** "Nothing has been recorded for this range yet" means the Core has not stored a sample for that range. A sample is recorded each minute, so wait a few minutes or choose **Live**. "The recorded history could not be read" means the server did not answer: check that it is running, then choose **Retry**.
 
 ---
 
@@ -800,9 +820,22 @@ Your answers are written to `Server/Sign-ConformPolicy.config.json`, the file th
 python3 Server/Sign-ConformPolicy.py --policy my-policy.json --out my-policy.signed.json
 ```
 
-`scope_type` is `tag`, `group` or `*` (every endpoint). Each capability has a minimum `risk_tier`. `Script.Run` can only be `high`, because the Core cannot independently verify the safety of arbitrary script content. You can overstate the tier but never understate it.
+`scope_type` is `tag`, `group` or `*` (every endpoint); an optional `exclude` list leaves tags and groups out of it. Each capability has a minimum `risk_tier`. `Script.Run` can only be `high`, because the Core cannot independently verify the safety of arbitrary script content. You can overstate the tier but never understate it.
 
 `Script.Run` policies can also carry resource limits, `MaxProcesses` and `MaxMemoryMB`. The Windows broker enforces them, so a script that starts one process too many or allocates past the ceiling fails at that call. Both are optional, and leaving them out means unlimited. The wizard offers both fields, and the signer refuses a value outside the broker's range. The broker must be rebuilt and signed to enforce them. An endpoint whose broker has not reported that it supports limits is not sent such a policy, and the policy list says why.
+
+**Apply a policy to everything except some endpoints.** On the **Where** step, below **Applies to**, **Except** leaves endpoints out of the policy. Choose **+ Add exception**, pick **Tag** or **Group**, and choose a name from the list. Add as many as you need. The line under it shows the result, for example "This reaches 212 endpoints (38 excluded)". The Review step says it in words ("All endpoints, except those tagged engineering") and **Show the policy as it will be signed** lists the `exclude` entries.
+
+For "install CAD on engineering, remove it everywhere else", sign two policies: one that installs it for the tag `engineering`, and one that sets `State` to `Absent` for all endpoints with `engineering` as an exception. `Absent` is the value that removes a package. Before you sign, the wizard warns when another policy sets the same package to the opposite state on endpoints this one also reaches. The warning names the policy and the fix, which is to add an exception to one of them or narrow its scope.
+
+How exceptions behave:
+
+- The exceptions are signed with the policy. What you review is what is signed, and a policy with exceptions is written as policy format version 2. A Core older than this release cannot verify it and refuses it, so update the Core before you store one. Endpoints need nothing: Core decides who is excepted before it sends the policy. Policies without exceptions are unchanged.
+- An exception only stops the policy being evaluated for that endpoint. When an endpoint gains an excepted tag, or moves into an excepted group, the policy stops being sent to it. Nothing that was already installed or removed is put back.
+- When an endpoint leaves the exception (its tag is removed, or it moves to another group) it is back in scope, and the policy applies at its next check-in. Dynamic tags are worked out again on every check-in, so a rule-based tag counts straight away.
+- A policy with exceptions that cannot be read is not applied to any endpoint, and the endpoint's Conform log says why. If an endpoint's tags cannot be read, policies that depend on its tags (a tag scope or a tag exception) wait until they can.
+- A tag or group name must match exactly, capitals included. The wizard warns when an exception matches no endpoint (check the spelling or pick from the list) and when the exceptions cover every endpoint the policy reaches (the policy would do nothing). Dynamic tag rules can create a tag such as "everything except Windows 11" from a field with the `not_equals` operator, and an exception can then name that tag.
+- The command-line signer reads the same list: add `"exclude": [{"scope_type": "tag", "scope_value": "engineering"}]` to the policy file. It refuses a malformed list, an entry that is not a tag or group, a repeated entry, and an exception equal to the policy's own scope.
 
 ### 6. Submit the signed policy
 

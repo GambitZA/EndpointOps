@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VERSION = "26.12.18"
+VERSION = "26.12.20"
 DEPENDENCY_PACKAGES = ["python3", "python3-pip", "unzip", "rsync", "curl", "ca-certificates", "python3-cryptography", "git", "gnupg"]
 # sqlcipher3-binary ships as a self-contained PyPI wheel because no native package provides a consistent SQLCipher binding; it is reconciled here so it survives dependency-update runs.
 # `cvss` (vulnerability severity parsing) is a soft dependency: labels degrade to "Unknown" if it is missing.

@@ -28,6 +28,7 @@ TIMER_UNITS = [
     "endpointops-conform-license-poll",
     "endpointops-conform-ticket-refresh",
     "endpointops-kev-refresh",
+    "endpointops-metrics-sample",
     "endpointops-packagecatalog-refresh",
     "endpointops-retention",
     "endpointops-scheduled-backup",

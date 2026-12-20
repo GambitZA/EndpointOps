@@ -577,10 +577,7 @@ Test-UpdateProxyCachePolicy -Config $config
 if ($config.PSObject.Properties.Name -contains 'TrayCompanion' -and $config.TrayCompanion) {
     if ((Get-Prop $config.TrayCompanion 'Enabled' $false) -eq $true) {
         Write-Info 'TrayCompanion is enabled. Confirm the tray task is deployed in the logged-in user context and runs least-privilege.'
-        if ((Get-Prop $config.TrayCompanion 'AllowManualUpdate' $false) -eq $true) {
-            Write-Warn 'TrayCompanion.AllowManualUpdate is enabled. Manual requests must remain queue-only and validated by the elevated request processor.'
-        }
-        if ((Get-Prop $config.TrayCompanion 'RequireConfirmation' $true) -ne $true) { Write-Warn 'TrayCompanion.RequireConfirmation is false. Users can queue updates without an extra prompt.' }
+        if ((Get-Prop $config.TrayCompanion 'RequireConfirmation' $true) -ne $true) { Write-Warn 'TrayCompanion.RequireConfirmation is false. Users can start a check-in without an extra prompt.' }
         $minManual = [int](Get-Prop $config.TrayCompanion 'MinimumMinutesBetweenManualRuns' 60)
         if ($minManual -lt 15) { Write-Warn 'TrayCompanion.MinimumMinutesBetweenManualRuns is low. Use throttling to prevent repeated manual runs.' }
         if ((Get-Prop $config.PowerShell 'ExecutionPolicyBypass' $false) -eq $true) { Write-Warn 'PowerShell.ExecutionPolicyBypass also affects tray launch examples. Prefer signed scripts.' }
@@ -670,8 +667,8 @@ exit 0
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBvHIWlHed7OhQl
-# bTsEP0z0BpUNLNQlAVEoj1B1kW3XT6CCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCATQFP6EbllkDWE
+# 55zcqN+REgFijutG4lsRgpuue9rjDqCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -691,12 +688,12 @@ exit 0
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIFIL
-# UlmXI6OrhcizlhL9Gn+vYzUa4B9NdtuL3ofK3o7OMA0GCSqGSIb3DQEBAQUABIIB
-# AJ2C2Us5y1libRuh4eZYRbPVieY8lKTOjLksCIaVY3XilZO5XVbrvYUpS9YTMXAk
-# QOApXrdlJcEdOliQwyPQapAeqsQVn3gx+s0svRDHsMTIf4lTHxJKMQQ88TuhCwjS
-# 99DRHTr2eZtl512pwDWtvr16GouLxxH5xEN6dKLI8dz9Bf6wk837bxXsTuCpiKtE
-# hXjd/9adyaQ0L74ZckhftWvxchusTTNs+6wBDIMFziwBWyp0i0G359PhxWSH54XA
-# IU7r6w8sMkxu9wiJ+Oys8XLBLMETrcenbytqufPQ/LO9XnwNg9mXZ7RWHlqXAo/7
-# ntJozD4mjHo2o720iKTmj5o=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIGEO
+# F1e08SeaeDzMuEQk70tm4T4ONdsMe4d7896tl0RiMA0GCSqGSIb3DQEBAQUABIIB
+# AKW1Q4yYGE8f1+f7Ti81/vks6Qk0Vt8sSyd/Yq8KYa3wam4z2MZVo8zbZ1pCt4Fc
+# TxSAlVtLD863GY3HJNHqjUxlgyy+WcZBdz+jK+rKnvM7ll6eaqDCr9umoTdX99vL
+# Ipm2M38HFF2Ndd1HooOB2ZsqVoSgiYsayRoZ+iV5YY6GHIcjyt68RjB92GoRV2qM
+# 1G++DNK8SYz6RlgZ1u+ERcxluwJFaYDdJ94ljj6U1PaiWFOd9uxxY+XiQhV+FxM7
+# crpGGtbyO/8tGY7KxooelxJj1SGtSP4XBWGOKZkT2MvDywLMIIy0qwRIIdCwzmNK
+# 8Iz0zmyvraCJbAt0/J+ijUc=
 # SIG # End signature block

@@ -183,7 +183,7 @@ The dedicated operator audit stream is stored at `/var/log/endpointops-app/endpo
 - The Core Workspaces menu is now grouped by operational intent: **Operate**, **Deployment**, **Endpoint Policy**, **User Experience**, **Data & Files**, and **Documentation**.
 - The Windows tray companion preview is configured in **User Experience > Tray Companion**.
 - The tray companion runs in the logged-in user session without elevation. It must not be used to run package managers or privileged update scripts directly.
-- Manual **Run updates now** requests are written to the existing request queue as `Source=EndpointOpsTray` and `Choice=UpdateNow`.
+- **Check in now** starts the Standard agent's own scheduled task; the tray companion does not write to the request queue.
 - The elevated request processor validates those requests as untrusted input before creating a controlled one-shot updater task.
 - Endpoint status for the companion is written by the updater to `LocalRoot\State\current-status.json`.
 - Production deployments should use signed scripts and avoid execution-policy bypass. Treat the PowerShell tray as a proof-of-concept before a signed native companion.

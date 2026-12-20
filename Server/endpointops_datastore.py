@@ -498,7 +498,8 @@ SCHEMA_STATEMENTS = [
         signed_by_key_id TEXT NOT NULL,
         created_at TEXT NOT NULL,
         expires_at TEXT,
-        enabled INTEGER NOT NULL DEFAULT 1
+        enabled INTEGER NOT NULL DEFAULT 1,
+        exclude_json TEXT
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_desired_state_policies_scope ON desired_state_policies(scope_type, scope_value, enabled)",
@@ -706,6 +707,11 @@ VULNERABILITY_DETAILS_ADDED_COLUMNS = [
     ("severity_label", "TEXT"),
     ("severity_score", "REAL"),
     ("fixed_versions_json", "TEXT"),
+]
+
+# Signed exclusion list of a Conform policy, stored as its canonical JSON text (NULL when the policy has none).
+DESIRED_STATE_POLICIES_ADDED_COLUMNS = [
+    ("exclude_json", "TEXT"),
 ]
 
 # Same idempotent-migration pattern for vulnerability_findings; candidate versions are per (endpoint, package).
@@ -1037,6 +1043,10 @@ def ensure_schema(paths: Dict[str, Path]) -> None:
         for column_name, column_type in SOFTWARE_PRODUCTS_ADDED_COLUMNS:
             if column_name not in existing_software_columns:
                 _add_column_tolerating_a_concurrent_add(conn, "software_products", column_name, column_type)
+        existing_policy_columns = {row["name"] for row in conn.execute("PRAGMA table_info(desired_state_policies)").fetchall()}
+        for column_name, column_type in DESIRED_STATE_POLICIES_ADDED_COLUMNS:
+            if column_name not in existing_policy_columns:
+                _add_column_tolerating_a_concurrent_add(conn, "desired_state_policies", column_name, column_type)
         existing_conf_columns = {row["name"] for row in conn.execute("PRAGMA table_info(conformance_history)").fetchall()}
         for column_name, column_type in CONFORMANCE_HISTORY_ADDED_COLUMNS:
             if column_name not in existing_conf_columns:
@@ -1604,7 +1614,7 @@ def list_enabled_desired_state_policies(paths: Dict[str, Path]) -> List[Dict[str
     with get_connection(paths) as conn:
         rows = conn.execute(
             "SELECT id, version, scope_type, scope_value, capability, desired_args_json, risk_tier, "
-            "maintenance_window_id, signature, signed_by_key_id, created_at, expires_at, enabled "
+            "maintenance_window_id, signature, signed_by_key_id, created_at, expires_at, enabled, exclude_json "
             "FROM desired_state_policies WHERE enabled = 1 AND NOT EXISTS (" + _HELD_NOW_SQL + ")",
             (_utc_text(),),
         ).fetchall()
@@ -1618,13 +1628,18 @@ def list_all_desired_state_policies(paths: Dict[str, Path]) -> List[Dict[str, An
     with get_connection(paths) as conn:
         rows = conn.execute(
             "SELECT id, version, scope_type, scope_value, capability, desired_args_json, risk_tier, "
-            "maintenance_window_id, signature, signed_by_key_id, created_at, expires_at, enabled "
+            "maintenance_window_id, signature, signed_by_key_id, created_at, expires_at, enabled, exclude_json "
             "FROM desired_state_policies ORDER BY created_at DESC"
         ).fetchall()
         holds = {h["policy_id"]: h for h in (_hold_view(r) for r in conn.execute("SELECT * FROM policy_holds").fetchall())}
         out = []
         for r in rows:
             d = dict(r)
+            entries, problem = _policy_signing().parse_exclusions(d.get("exclude_json"))
+            if problem:
+                d["exclude_problem"] = problem
+            else:
+                d["exclude"] = entries
             h = holds.get(d["id"])
             if h is not None and int(h["policy_version"]) != int(d["version"]):
                 h = None
@@ -1644,6 +1659,21 @@ def list_inflight_remediation_runs(paths: Dict[str, Path], limit: int = 500) -> 
             (max(1, min(int(limit), 2000)),),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def _policy_signing():
+    import endpointops_policy_signing
+    return endpointops_policy_signing
+
+
+def _exclusion_json(policy: Dict[str, Any]) -> Optional[str]:
+    signing = _policy_signing()
+    entries, problem = signing.parse_exclusions(signing.policy_exclusion_source(policy))
+    if problem:
+        raise ValueError(f"Malformed policy: invalid exclusions: {problem}")
+    if not entries:
+        return None
+    return signing.canonical_json_bytes(entries).decode("utf-8")
 
 
 def upsert_desired_state_policy(paths: Dict[str, Path], policy: Dict[str, Any]) -> None:
@@ -1669,19 +1699,20 @@ def upsert_desired_state_policy(paths: Dict[str, Path], policy: Dict[str, Any]) 
         cur = conn.execute(
             "INSERT INTO desired_state_policies "
             "(id, version, scope_type, scope_value, capability, desired_args_json, risk_tier, "
-            "maintenance_window_id, signature, signed_by_key_id, created_at, expires_at, enabled) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1) "
+            "maintenance_window_id, signature, signed_by_key_id, created_at, expires_at, enabled, exclude_json) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?) "
             "ON CONFLICT(id) DO UPDATE SET version=excluded.version, scope_type=excluded.scope_type, "
             "scope_value=excluded.scope_value, capability=excluded.capability, "
             "desired_args_json=excluded.desired_args_json, risk_tier=excluded.risk_tier, "
             "maintenance_window_id=excluded.maintenance_window_id, signature=excluded.signature, "
             "signed_by_key_id=excluded.signed_by_key_id, created_at=excluded.created_at, "
-            "expires_at=excluded.expires_at "
+            "expires_at=excluded.expires_at, exclude_json=excluded.exclude_json "
             "WHERE excluded.version > desired_state_policies.version",
             (
                 policy_id, version, policy.get("scope_type"), policy.get("scope_value"), policy["capability"],
                 policy["desired_args_json"], policy["risk_tier"], policy.get("maintenance_window_id"),
                 policy["signature"], policy["signed_by_key_id"], policy["created_at"], policy.get("expires_at"),
+                _exclusion_json(policy),
             ),
         )
         if cur.rowcount == 0:
@@ -3322,6 +3353,8 @@ def clean_admin_preferences(raw: Dict[str, Any]) -> Dict[str, Any]:
         out["density"] = raw["density"]
     if "setupDismissed" in raw:
         out["setupDismissed"] = bool(raw.get("setupDismissed"))
+    if "tourDeclined" in raw:
+        out["tourDeclined"] = bool(raw.get("tourDeclined"))
     if "snoozed" in raw and isinstance(raw.get("snoozed"), dict):
         out["snoozed"] = {str(k)[:120]: str(v)[:40] for k, v in list(raw["snoozed"].items())[:_PREF_SNOOZE_MAX]}
     if "disclose" in raw and isinstance(raw.get("disclose"), dict):

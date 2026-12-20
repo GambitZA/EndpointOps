@@ -250,17 +250,20 @@ def core_install_commands(public_path, private_path, ssh_target: str, data_dir: 
 
     Each file is staged in /tmp and installed with the right owner and mode in
     one step, so the web service account can read both and the wrapped key is
-    not left world-readable.
+    not left world-readable. Commands start with sudo unless the login is root,
+    where sudo is usually not installed and is not needed.
     """
     target = (ssh_target or "").strip() or "<user>@<core-address>"
     folder = str(data_dir or "").strip().rstrip("/") or DEFAULT_CORE_DATA_DIR
     public_path, private_path = Path(public_path), Path(private_path)
     remote_public = f"{DEFAULT_CORE_PUBLIC_KEY_DIR}/{public_path.name}"
     remote_private = f"{folder}/{private_path.name}"
+    login_user = target.rpartition("@")[0].strip().lower() if "@" in target else ""
+    sudo = "" if login_user == "root" else "sudo "
     return (
         f'scp "{public_path}" "{private_path}" {target}:/tmp/\n'
-        f'ssh {target} "sudo install -d -m 0755 {DEFAULT_CORE_PUBLIC_KEY_DIR} '
-        f'&& sudo install -m 0644 -o root -g root /tmp/{public_path.name} {remote_public} '
-        f'&& sudo install -m 0600 -o {CORE_SERVICE_ACCOUNT} -g {CORE_SERVICE_ACCOUNT} /tmp/{private_path.name} {remote_private} '
+        f'ssh {target} "{sudo}install -d -m 0755 {DEFAULT_CORE_PUBLIC_KEY_DIR} '
+        f'&& {sudo}install -m 0644 -o root -g root /tmp/{public_path.name} {remote_public} '
+        f'&& {sudo}install -m 0600 -o {CORE_SERVICE_ACCOUNT} -g {CORE_SERVICE_ACCOUNT} /tmp/{private_path.name} {remote_private} '
         f'&& rm -f /tmp/{public_path.name} /tmp/{private_path.name}"'
     )

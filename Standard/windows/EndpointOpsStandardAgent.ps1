@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '26.12.18'
+$AgentVersion = '26.12.20'
 $UpdateSignatureAlgorithm = 'rsa-pkcs1v15-sha256'
 $UpdateSignatureCanonicalization = 'json-sort-keys-no-whitespace-v1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -3486,22 +3486,49 @@ function Test-StandardRebootPending {
     return $false
 }
 
+function Get-AgentFailureCause {
+    # Plain-language cause and next step for the tray card. The wording follows the Bridge cause vocabulary; {help} is
+    # filled in by the tray, which knows whether a service desk is configured.
+    param([string]$Message)
+    $table = @(
+        @{ Pattern = 'authenticode|not validly .*signed|signature .*(could not|was not|did not)|manifest signature'; Cause = 'A file EndpointOps downloaded did not pass its safety check, so it was not used.'; Next = 'Nothing unsigned was run. Your IT team needs to update the EndpointOps server; {help}.' },
+        @{ Pattern = 'execution ticket has already been used|tickets? (is|are) single-use'; Cause = 'A change was refused because its permission had already been used.'; Next = 'Nothing was changed. This clears by itself at the next check-in. If it keeps happening, {help}.' },
+        @{ Pattern = 'trust relationship|SSL/TLS|SecureChannelFailure|certificate'; Cause = "This computer does not trust the EndpointOps server's certificate."; Next = 'Your IT team needs to re-enrol this computer; {help}.' },
+        @{ Pattern = 'could not be resolved|no such host|name or service not known|temporary failure in name resolution|nodename nor servname|name resolution'; Cause = "This computer could not look up the EndpointOps server's name."; Next = 'Check your network or VPN, then use Check in now. If it keeps failing, {help}.' },
+        @{ Pattern = 'unable to connect|actively refused|timed out|timeout|unreachable|connection refused|no route to host'; Cause = 'This computer could not connect to the EndpointOps server.'; Next = 'Check your network, VPN or firewall, then use Check in now. If it keeps failing, {help}.' }
+    )
+    foreach ($row in $table) {
+        if ($Message -match $row.Pattern) { return [pscustomobject]@{ Cause = $row.Cause; Next = $row.Next } }
+    }
+    return [pscustomobject]@{ Cause = 'The last run stopped before it finished.'; Next = 'EndpointOps will try again at the next scheduled check-in. If it keeps failing, {help}.' }
+}
+
 function Write-AgentLocalStatus {
-    param([object]$Config,[string]$StartedAt,[string]$Result='Success',[int]$ExitCode=0,[string]$Message='',[switch]$CurrentlyRunning)
+    param([object]$Config,[string]$StartedAt,[string]$Result='Success',[int]$ExitCode=0,[string]$Message='',[switch]$CurrentlyRunning,[object]$Summary=$null)
     try {
         $installRoot = Get-AgentInstallRoot
         $stateDir = Join-Path $installRoot 'State'
         if (-not (Test-Path -LiteralPath $stateDir)) { New-Item -Path $stateDir -ItemType Directory -Force | Out-Null }
         $path = Join-Path $stateDir 'current-status.json'
         $lastSuccess = ''
+        $compliance = $null
         if (Test-Path -LiteralPath $path) {
             try {
                 $previous = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
                 if ($previous -and (Test-AgentObjectProperty -Object $previous -Name 'LastSuccessfulUpdateAt')) { $lastSuccess = [string]$previous.LastSuccessfulUpdateAt }
+                if ($previous -and (Test-AgentObjectProperty -Object $previous -Name 'Compliance')) { $compliance = $previous.Compliance }
             } catch { $lastSuccess = '' }
         }
         $now = (Get-Date).ToString('o')
         if ($Result -eq 'Success') { $lastSuccess = $now }
+        if ($null -ne $Summary) {
+            $compliance = [ordered]@{
+                OverallCompliant = [bool]$Summary.OverallCompliant
+                NonCompliantResultCount = [int]$Summary.NonCompliantResultCount
+                MissingSoftwareCount = [int]$Summary.MissingSoftwareCount
+            }
+        }
+        $failure = if ($Result -eq 'Failed') { Get-AgentFailureCause -Message $Message } else { $null }
         $status = [ordered]@{
             ComputerName = $env:COMPUTERNAME
             ToolkitVersion = $AgentVersion
@@ -3522,6 +3549,9 @@ function Write-AgentLocalStatus {
             StandardAgent = $true
             ServerUrl = [string]$Config.ServerUrl
             Message = $Message
+            FailureCause = $(if ($failure) { $failure.Cause } else { '' })
+            FailureNext = $(if ($failure) { $failure.Next } else { '' })
+            Compliance = $compliance
             UpdatedAt = $now
         }
         $status | ConvertTo-Json -Depth 8 | Save-JsonAtomic -Path $path
@@ -5793,13 +5823,9 @@ function Invoke-StandardTrayCompanionPolicy {
             Write-AgentLocalLog ("Could not download request processor script: {0}" -f $processorArtifact.Message) 'WARN'
         }
         $trayPolicy = [ordered]@{}
-        foreach($name in @('Enabled','ShowStatus','AllowManualUpdate','AllowUserPrompt','AllowOpenDashboard','AllowOpenLogs','DashboardUrl','ContactServiceDeskEnabled','TrayTaskName','TrayTaskPath','RefreshSeconds','Notes','UseExecutionPolicyBypass','InstallStartupShortcut','LaunchForCurrentUser','ShowBalloonOnStart','ShowRebootWarning','AllowStandardUsersToRequestUpdate','MinimumMinutesBetweenManualRuns')) {
+        foreach($name in @('Enabled','ShowStatus','AllowUserPrompt','ContactServiceDeskEnabled','ServiceDeskEmail','ServiceDeskSubject','ServiceDeskBody','RequireConfirmation','BrandName','BrandAccentColor','BrandLogoDataUri','TrayTaskName','TrayTaskPath','RefreshSeconds','Notes','UseExecutionPolicyBypass','InstallStartupShortcut','LaunchForCurrentUser','ShowBalloonOnStart','ShowRebootWarning','ShowToastNotifications','AllowStandardUsersToRequestUpdate','MinimumMinutesBetweenManualRuns')) {
             if(Test-AgentObjectProperty -Object $TraySettings -Name $name) { $trayPolicy[$name] = $TraySettings.$name }
         }
-        # A Standard-only endpoint does not have the full elevated EndpointOps request processor by default.
-        # Keep manual update hidden unless a full updater deployment explicitly installs and enables it separately.
-        # Preserve TrayCompanion.AllowManualUpdate from server policy. The tray still writes only queue JSON; privileged execution remains gated by the endpoint request processor.
-        if (-not ($trayPolicy.Contains('AllowManualUpdate'))) { $trayPolicy['AllowManualUpdate'] = $false }
         $trayPolicy['TrayTaskName'] = $taskName
         $trayPolicy['TrayTaskPath'] = $taskPath
         $trayPolicy['StandardStatusOnly'] = $true
@@ -6379,7 +6405,7 @@ try { $bitLockerEscrowResult = Invoke-AgentBitLockerEscrow -Config $config -Sett
 catch { Write-AgentLocalLog -Level 'ERROR' -Message "BitLocker escrow failed and was skipped for this check-in. $($_.Exception.Message)" }
 if ($bitLockerEscrowResult) { $reportBody['BitLockerEscrow'] = $bitLockerEscrowResult }
 Invoke-AgentApi -Path '/api/agent/report' -Body $reportBody -Config $config -UseAgentAuth | Out-Null
-Write-AgentLocalStatus -Config $config -StartedAt $runStartedAt -Result 'Success' -ExitCode 0 -Message 'Standard agent check-in completed.'
+Write-AgentLocalStatus -Config $config -StartedAt $runStartedAt -Result 'Success' -ExitCode 0 -Message 'Standard agent check-in completed.' -Summary $combinedSummary
 Complete-PolicyCheckState -Snapshot $Script:PolicySnapshot
 if ($pendingAgentUninstall) { Start-AgentSelfUninstall -Plan $agentUninstallResult; Write-Host "EndpointOps Standard Agent uninstall queued for $hostname"; exit 0 }
 Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
@@ -6387,8 +6413,8 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDvgNa4jxZP9IAu
-# ZXvSu22yHIq+oZpDSe/kAT3GTAkzNKCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBD7py7w3ZNTTvf
+# am8LmvM2HgYoH9BLI3K5t2c3G5N+F6CCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -6408,12 +6434,12 @@ Write-Host "EndpointOps Standard Agent check-in completed for $hostname"
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIGkp
-# REUfILYsz//GRJcJTMlaaSQU8xOBuYeY5clgSJWYMA0GCSqGSIb3DQEBAQUABIIB
-# AB/W0mylcE1Xfxaf57c0bqTUT5bEcYzuoHY+YRiioTrjxh0IHbppRgj8TDZatb5d
-# dfItBrl04ujv5K0dHXw3aUoiIBX/A9D7qA1d4GoqkTc6ltKNTzhjbBvGR497ATNc
-# eZLbEvcipv6A14AFbXlZreKzkkyR3ix7zptIRQfGYJJii6iejoaSMlkISkPnfu1f
-# TG9S4X2B4G6j139qM6yabSfzc46mIpxlb/3d8rFBIEUC9/L1rhEf4pQtbPQz+QzA
-# uDkPv9Duql7vnYpe6+B3LVULfb+3/c8Ur0Wnp+H2twNVoZhGKCpAwhTvp7Bof4bD
-# eY2q3+0+6gLOLRsjlDLRvo8=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIIHU
+# GBakcx8fSxg/ez2yBJttLz9onulZ2LGA6BMBsfSmMA0GCSqGSIb3DQEBAQUABIIB
+# AKKAa7lyxq8QKBIOzyZFbSmio/1ypFMhyECQXD9v4USpTbhEXbklIfl4jVlSJLAr
+# KdhDQl3S5ttRYJUwP+q21nOHENWqurz/W+3/w9FAnktXvw+0vmwm1gYy47gfBPhI
+# gNGZW4pATjBxfShBbxqVA8tlpdF9U4Yvi02swCjXlS+30z5+iYpCDyf1UjKl6S1S
+# iDkxl4uA3GpMm46EWJT5zob7nouthooGFf6Rt1VzfziQSD6H7KPWNIU29EOLrO5x
+# ulIZ3sQa0K02ucCaEdSrtbrz81xcKZoy1F73ACBpQzquxZhfZ6pGZQBCRGGYMmm6
+# KmtgUNxHVIE96/GZbZVhj1E=
 # SIG # End signature block

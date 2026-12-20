@@ -187,7 +187,7 @@ function Start-RealUpdateRun {
     }
     try {
         Start-ScheduledTask -TaskPath $taskPath -TaskName $taskName -ErrorAction Stop
-        Write-ProcessorLog "Triggered $taskPath$taskName for an approved update."
+        Write-ProcessorLog "Triggered $taskPath$taskName for an approved request."
     } catch {
         Write-ProcessorLog "Could not trigger $taskPath$taskName`: $($_.Exception.Message)" 'ERROR'
     }
@@ -435,16 +435,16 @@ function Assert-RequestAuthorship {
     $ownerIsInteractive = Test-InteractiveUserSid -Sid $ownerSid
     if ($Script:InteractiveSessionLookupFailed) {
         # Asymmetric: a choice that leads to patching is allowed with a warning, and only a choice that suppresses patching is refused when its authorship cannot be established.
-        if ($Choice -in @('Postpone', 'PickDateTime')) {
-            throw "Cannot verify interactive logon sessions, so a '$Choice' request that would suppress updates is refused."
+        if ($Choice -in @('Postpone', 'PickDateTime', 'CheckInNow')) {
+            throw "Cannot verify interactive logon sessions, so a '$Choice' request is refused."
         }
         Write-ProcessorLog "Cannot verify interactive logon sessions; allowing '$Choice' from $ownerSid because it leads to patching rather than suppressing it." 'WARN'
         return $ownerSid
     }
 
     if (-not $ownerIsInteractive) {
-        if ($Choice -in @('Postpone', 'PickDateTime')) {
-            throw "Request was written by $ownerSid, which has no interactive logon session, so a '$Choice' request that would suppress updates is refused."
+        if ($Choice -in @('Postpone', 'PickDateTime', 'CheckInNow')) {
+            throw "Request was written by $ownerSid, which has no interactive logon session, so a '$Choice' request is refused."
         }
         Write-ProcessorLog "Request was written by $ownerSid, which has no interactive logon session; allowing '$Choice' because it leads to patching rather than suppressing it." 'WARN'
     }
@@ -573,7 +573,6 @@ function Invoke-QueuedRequest {
         if ($requestSource -eq 'EndpointOpsTray') {
             $tray = $Config.TrayCompanion
             if (-not (Get-BoolValue -Object $tray -Name 'Enabled' -Default $false)) { throw 'Tray request rejected because TrayCompanion.Enabled=false.' }
-            if (-not (Get-BoolValue -Object $tray -Name 'AllowManualUpdate' -Default $false)) { throw 'Tray request rejected because TrayCompanion.AllowManualUpdate=false.' }
             if (-not (Get-BoolValue -Object $tray -Name 'AllowStandardUsersToRequestUpdate' -Default $true)) { throw 'Tray request rejected because TrayCompanion.AllowStandardUsersToRequestUpdate=false.' }
         }
 
@@ -596,13 +595,31 @@ function Invoke-QueuedRequest {
         $allowPick = Get-BoolValue -Object $prompt -Name 'AllowPickDateTime' -Default $true
         $choice = [string](Get-PropertyValue -Object $request -Name 'Choice' -Default '')
         if ($choice -eq 'PickDateTime' -and -not $allowPick) { throw 'PickDateTime request rejected because UserPrompt.AllowPickDateTime=false.' }
-        if ($requestSource -eq 'EndpointOpsTray' -and $choice -ne 'UpdateNow') { throw "Tray request choice '$(Get-SafeLogValue -Value $choice)' is not allowed. Use UpdateNow." }
-        if ($requestSource -eq 'EndpointOpsUserPrompt' -and $choice -eq 'UpdateNow') { throw 'UpdateNow is reserved for tray requests.' }
-        if ($choice -notin @('Update', 'UpdateNow', 'Postpone', 'PickDateTime', 'MaxSkipsReached')) { throw "Unsupported request Choice '$(Get-SafeLogValue -Value $choice)'." }
+        if ($requestSource -eq 'EndpointOpsTray' -and $choice -notin @('CheckInNow', 'UpdateNow')) { throw "Tray request choice '$(Get-SafeLogValue -Value $choice)' is not allowed. Use CheckInNow." }
+        if ($requestSource -eq 'EndpointOpsTray' -and $choice -eq 'UpdateNow' -and -not (Get-BoolValue -Object $Config.TrayCompanion -Name 'AllowManualUpdate' -Default $false)) { throw 'Tray UpdateNow request rejected because TrayCompanion.AllowManualUpdate is not set; the tray sends CheckInNow.' }
+        if ($requestSource -eq 'EndpointOpsUserPrompt' -and $choice -in @('UpdateNow', 'CheckInNow')) { throw "$choice is reserved for tray requests." }
+        if ($choice -notin @('Update', 'UpdateNow', 'CheckInNow', 'Postpone', 'PickDateTime', 'MaxSkipsReached')) { throw "Unsupported request Choice '$(Get-SafeLogValue -Value $choice)'." }
 
         # Authorship is checked once the choice is known, because the response to
         # an unverifiable author depends on what the request would DO.
         $ownerSid = Assert-RequestAuthorship -Request $request -RequestFile $RequestFile -Choice $choice
+
+        # A check-in request changes no skip or deferral state. It only asks the agent's own task to run now, at most once a minute, and only for a request written by an interactive user.
+        if ($choice -eq 'CheckInNow') {
+            $checkInState = Get-PolicyState
+            if (Test-ObjectProperty -Object $checkInState -Name '_ReadFailed') { throw 'Check-in request rejected because the stored policy state could not be read, so the rate limit cannot be verified.' }
+            if ((Test-ObjectProperty -Object $checkInState -Name 'LastCheckInRequestProcessedAt') -and -not [string]::IsNullOrWhiteSpace([string]$checkInState.LastCheckInRequestProcessedAt)) {
+                $lastCheckIn = $null
+                try { $lastCheckIn = ConvertTo-InvariantDateTime -Value ([string]$checkInState.LastCheckInRequestProcessedAt) } catch { $lastCheckIn = (Get-Date) }
+                if ($lastCheckIn.ToUniversalTime() -gt (Get-Date).ToUniversalTime().AddMinutes(-1)) { throw 'Check-in request rejected because one was processed less than a minute ago.' }
+            }
+            Write-PolicyState -State ([ordered]@{ LastChoice = $choice; LastPromptRequestProcessedAt = (Get-Date).ToString('o'); LastPromptRequestOwnerSid = $ownerSid; LastCheckInRequestProcessedAt = (Get-Date).ToString('o') })
+            Start-RealUpdateRun -Config $Config
+            Write-ProcessorLog "Processed 'CheckInNow' request from $($RequestFile.Name)."
+            $Script:Summary.Processed++
+            try { Remove-Item -LiteralPath $RequestFile.FullName -Force -ErrorAction Stop } catch { }
+            return
+        }
 
         $maxSkips = Get-IntValue -Object $prompt -Name 'MaxSkips' -Default 2
         $countPick = Get-BoolValue -Object $prompt -Name 'CountPickDateTimeAsSkip' -Default $true
@@ -830,8 +847,8 @@ try {
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAVTPvSSpJ82yl2
-# 6D5t89rADGyvEWCXGApDgmvyyjmakKCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDhGzDoidoV3+Yi
+# I+zwYpKCq4EYIPzQP8FhoqEO7snFiKCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -851,12 +868,12 @@ try {
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIBVh
-# S8eLaseeL8d/veHscNia7a3vGMH8cR3xvn/gxVGMMA0GCSqGSIb3DQEBAQUABIIB
-# AD5eAKoONqV9Bc63L7Kl/g0yZsqnzI+cmMuVUdLfBA/cEUUQKstdF6eM/QQNB6Hl
-# MtTKXXq1n1JCJay7L/rQPxQNdvi9L/0lA0CYyiJ9y7oh3mgxYY6GrzqLFZNEivS4
-# uGl9iaab+ARAKu6+xr8rnjfl8bsZeK0LYG5eUaK4wMXdk7HcECJVFX4oclYmUUhQ
-# NnXeLBBzBQxR34aJ4TZhB/CbPyprgpyDrWOCdiJTWOIqgWxBVVA7bDjpzJyrIG3v
-# jskg+PtK0zhvR8Kjg+PuuTuRv1qZfxQ37qcz4nyphkX7QeAXS+vZ+zGJ7+Td/C8w
-# /DSDGwIo6U94Ig5Ok2sr2t8=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIJsl
+# frxNEYakhzQrUv44oq1gmmqG3ZkfK3okOEYnyGNqMA0GCSqGSIb3DQEBAQUABIIB
+# ANAvvd1H7vyinaQ74WWjvq/YWm8TPBa1rV5KykZPb1M+vlr9n4g3b7r3giEGuWYY
+# tOvhclWNRJS7me7ekpRs5tzQTCGXQgq4gBRPFzpRazOIYiZ5/UpjV41y++/SDBPK
+# QbXJaKOQhhTHgNY3Yz8xocr037Y4B51dilZrN4SUZqKNxPZhG1sn/0/6ovUmDJvT
+# Pql2yOCUWHgRpQmAfXv6CNMvy+mgXinI76AEPcNGp5L+s62vl3DP9hc1C1KbYWOL
+# 2ebFe+gvogtjda6LRscj7TTnlwEjEeJFEStuWO6qXxH+AxgKB26fozsmNiO6+Fw1
+# dFYIVDuhMa+geok5lP1jEbI=
 # SIG # End signature block

@@ -418,7 +418,7 @@ The bell in the top bar lists what needs you, worst first. **Open Needs Attentio
 The Windows tray companion runs in the logged-in user's session. It is on by default. Configure it in **Settings > Endpoints & agents > Tray companion**.
 
 - It runs **without elevation**. Never use it to run a package manager or a privileged update script directly.
-- A **Run updates now** request goes into the request queue with `Source=EndpointOpsTray` and `Choice=UpdateNow`. The elevated request processor treats it as untrusted input and validates it before it creates a controlled one-shot updater task. Keep that boundary: an unelevated process may ask, and only an elevated validator may act.
+- **Check in now** starts the Standard agent's own scheduled task. The tray companion runs without elevation, writes nothing to the request queue and holds no privileges; the agent does the work with its own rights and reports the result.
 - The updater writes the companion's endpoint status to `LocalRoot\State\current-status.json`.
 - Set `UseExecutionPolicyBypass` to `false` in production. It is only for an unsigned lab pilot. It turns off both the `AllSigned` launch enforcement and the pre-launch signature check.
 - On Standard-only endpoints, keep the tray status-only unless you have deployed and tested the full elevated request processor.

@@ -2,7 +2,36 @@
 
 What changed in each release, newest first. Earlier releases are not listed.
 
-<<<<<<< HEAD
+## v26.12.20 - Policy exceptions, calmer motion and Core Status detail
+
+*20 December 2026*
+
+**Conform policy exceptions.** A Conform policy can now leave out specific tags and groups. On the Where step, add an exception to apply a policy to all endpoints, a tag or a group, except those tagged `engineering` or in group `Lab`. The wizard shows how many endpoints the policy reaches once exceptions are taken off ("This reaches 212 endpoints (38 excluded)"), and warns when an exception matches no endpoint or cancels the whole scope, with the fix named. The Review step states the exceptions in plain words and shows the policy exactly as it will be signed. Before you sign, the wizard warns if another policy sets the same package to the opposite state on endpoints this one also reaches. An endpoint that leaves an exception receives the policy at its next check-in; moving into or out of an exception never undoes anything already installed or removed. Update Core before storing a policy that has exceptions, because an older Core cannot verify it and refuses it.
+
+**Motion.** Dialogs open with a short fade and a gentle rise and close faster. Confirmation messages slide in and fade out. A new enrollment token appears with a brief highlight, and a removed one closes up smoothly. A figure that changes after an action briefly shows a blue edge. Generating an enrollment package shows each step working, and the button says "Generating package" while it runs. Advanced and Details sections open and close smoothly. If your system is set to reduce motion, none of this animates.
+
+**Core Status.** Graphs now open on the last 24 hours of recorded history, with no need to pick a range first. Choose the CPU, Memory, Disk or Network tile to open a detail view with a larger graph, a range and scale choice, Now, Average, Lowest and Peak figures, and a hover readout of any point on the graph. If nothing has been recorded yet, or the history can't be read, the detail view says why and what to do, and offers Retry.
+
+**Dialogs.** Dialog text and controls no longer sit against the dialog edge.
+
+## v26.12.19 - A guided tour, one-page reports and a simpler tray icon
+
+*19 December 2026*
+
+**Escrow wizard.** The last screen now lists the Core Settings steps first, as a numbered list: set the Escrow public key file, tick Escrow BitLocker recovery keys and save, then check the fingerprint. The copy commands follow, so a short window no longer hides the steps that switch escrow on. When you sign in to the Core as root, the commands no longer start with sudo; other logins keep it.
+
+**Settings menu.** The Settings list now looks and aligns like the other page menus: each section is a tile with its icon, name and a one-line status, and the left edge shows whether it is healthy, needs attention or has a problem. The two rows that only linked to other pages, Advanced standard settings and Scheduled tasks, are removed; both remain on their own pages in the main menu. Search and the Settings that match results are unchanged.
+
+**One-page reports.** The five PDF reports are now a single white A4 page each, built to be read in a minute and printed as they are: the Executive summary, the Weekly health report, a new Vulnerability brief, the Framework evidence report (Essential Eight, CIS and POPIA) and a new Single endpoint brief. Every page opens with one sentence that gives the verdict, then four numbers with how each changed since the previous period, then at most three items under **Needs a decision**, each saying what is wrong, which endpoints or items it affects and where to fix it. After that only the exceptions are listed: endpoints with the same problem share one row, anything left out is pointed to the CSV export, and a quiet week says so in one line. Anything unusual is called out, such as 171 fixes on a single endpoint. A check that has not reported is shown as **Not measured**, which is a gap in measurement and not a failure, and the framework report keeps its line saying it is configuration evidence and not an assessment or certificate.
+
+**Vulnerability brief settings.** What counts as mattering and the targets are now settings under Settings, Dashboard: **Patched target (%)** (default 95), **Days to fix** (default 14), **Lowest severity that matters** (default High) and **Must be known to be exploited** (default on). Whether a flaw can be reached on each endpoint is not measured, so the brief says so. **Download vulnerability brief** is on the Reports page next to the fleet PDF, and the Single endpoint brief is at `/api/reports/endpoint-brief.pdf?name=<endpoint>`; the Weekly health and fleet PDF downloads keep their usual buttons. The hardware inventory page was removed from the fleet PDF; the CSV export still carries every hardware column.
+
+**Tray companion.** Clicking the tray icon opens a status card: one plain status, what happens next, whether the computer meets your organisation's requirements, the last check-in and up to three buttons. Check in now is always there, Open update prompt appears only while an update is waiting, and Contact service desk appears only when a service desk address is set. Right-click shows just Get help, About and Exit. Windows and macOS open the card on a left click. Linux tray icons cannot report a plain click, so there the card opens from the first menu entry, Show status card, or with a middle click. The card and menu follow the system dark or light theme, stay sharp on high-resolution screens, and use your Branding company name, logo and accent colour (set the accent under Settings, Branding). Check in now asks you to confirm, then says what happened and, if it could not start, what to do next. It now works for standard users on Windows through the request processor, which checks who sent the request and allows one a minute. Status reads Success, or the real cause in plain words, such as the server certificate not being trusted or the server's name not resolving, with the next step. Every platform shows the restart-needed notice, and macOS now detects a pending restart from Apple's update list. Windows can also show notifications for a restart needed, updates waiting and a finished check-in; turn them off with Show Windows notifications under Settings, Tray companion. Contact service desk and Get help open an email that is already addressed and filled in with the computer name and its current status, using the same address as the user prompt (now also under Settings, Tray companion). Open dashboard, Open latest log and Run updates now are gone from the tray, and the settings Allow manual update request, Allow Open Dashboard, Dashboard URL and Allow Open Logs are retired. A configuration that still contains them keeps working. This needs the v26.12.19 agent release on each endpoint.
+
+**Product tour.** A guided walk through the console, about four minutes long. The page dims, the part being explained is highlighted with a soft blue glow, and a small card explains what it is for. It covers navigation, the Overview, endpoints and the endpoint dialog, deploying agents, policies and the Conform Signer (described only, you never type a key), software rules, vulnerabilities, reports, cache and proxy nodes, Settings, backup and restore, the logs and Help. Use Next and Back or the arrow keys, pick a chapter from the Chapters list, and leave at any time with Esc. Nothing is changed while you tour. Start it from **Product tour** at the top of the Guided setup menu, from the card on Help & guides, or accept the offer when Set up Core finishes. Choose **Not now** and it is not offered again for your account; the menu row and the Help card stay. Pages your role, mode or licence does not offer are left out, and the card always stays fully inside the window, at any size.
+
+**Hover glow.** Tiles, cards and setting rows now glow softly when you point at them or move to them with the keyboard, in the same blue as the tour, and the glow follows the shape of the tile. Table rows keep their plain highlight. With reduced motion the glow is a thin ring that appears at once, and with increased contrast it is off so the standard focus outline stands alone.
+
 ## v26.12.18 - A consistent Bridge layout and recorded history for the graphs
 
 *18 December 2026*
@@ -18,7 +47,6 @@ What changed in each release, newest first. Earlier releases are not listed.
 **Vulnerability counts agree.** The Overview, the Vulnerabilities page and the endpoint dialog now count the same thing: distinct advisories. Reading findings also takes in up to 10,000 rows from the server.
 
 **Graphs start with history.** The Core records its own CPU, memory, disk, network and fleet figures every minute, whether or not a page is open. Core status has a graph range (Live, 1 hour, 24 hours, 7 days, 30 days) and says where the recorded history begins. **Graph history retention (days)** in Settings sets how long it is kept; the default is 90 and 0 keeps it indefinitely.
->>>>>>> 6bc30442 (Bridge layout system: tile-menu pages, two dialog sizes, grouped menu, recorded metric history)
 
 ## v26.12.17 - Set up recovery-key escrow without a command line
 
@@ -27,7 +55,6 @@ What changed in each release, newest first. Earlier releases are not listed.
 **Recovery-key escrow has a setup wizard.** The Conform Signer now has a **Recovery-key escrow** button that creates the escrow key pair for you, so turning escrow on no longer needs a command from a separate guide. It asks for the passphrase in its own window, makes the public key and the passphrase-wrapped private key, shows the fingerprint to compare with your Core, and will not continue until you have made a verified second copy of the wrapped key away from the Core. Its last screen prints the exact commands that put both files on your Core. It never overwrites an existing key pair, and it works without a policy-signing key: start the Signer with `--escrow` to open only the wizard.
 
 **The escrow checklist points at it.** On **Recovery keys**, **Set up escrow** now sends you to the wizard and tells you where to get the Signer, instead of pointing at a key-custody document.
-=======
 ## v26.12.16 - One layout, hands-off vulnerability matching and safer agent updates
 
 *12 December 2026*

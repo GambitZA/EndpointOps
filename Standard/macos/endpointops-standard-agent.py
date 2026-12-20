@@ -113,7 +113,7 @@ def _mtls_url(cfg, path):
         return None
     return f'https://{host}:{port_num}{path}'
 
-VERSION = '26.12.18'
+VERSION = '26.12.20'
 CONFIG_PATH = Path(sys.argv[1] if len(sys.argv) > 1 else '/Library/Preferences/com.endpointops.standard.agent.json')
 # Modes: Checkin (default, the full cycle; a launchd job with no --mode runs
 # this), PolicyCheck (frequent, read-only "has anything changed?" probe),
@@ -2840,6 +2840,7 @@ def write_last_failure(message, hint=''):
         tmp = LAST_FAILURE_PATH.with_suffix('.json.tmp')
         tmp.write_text(json.dumps(record), encoding='utf-8')
         os.replace(tmp, LAST_FAILURE_PATH)
+        mark_tray_failed(message)
     except Exception:
         pass
 
@@ -2869,6 +2870,94 @@ def clear_last_failure_if_acknowledged(response):
         except Exception:
             pass
 
+# Plain-language causes shown on the tray card. The wording follows the Bridge cause vocabulary; {help} is filled in by
+# the tray, which knows whether a service desk is configured.
+FAILURE_CAUSES = (
+    (re.compile(r'authenticode|not validly .*signed|signature .*(could not|was not|did not)|manifest signature', re.I),
+     'A file EndpointOps downloaded did not pass its safety check, so it was not used.',
+     'Nothing unsigned was run. Your IT team needs to update the EndpointOps server; {help}.'),
+    (re.compile(r'execution ticket has already been used|tickets? (is|are) single-use', re.I),
+     'A change was refused because its permission had already been used.',
+     'Nothing was changed. This clears by itself at the next check-in. If it keeps happening, {help}.'),
+    (re.compile(r'trust relationship|SSL/TLS|SecureChannelFailure|certificate', re.I),
+     'This computer does not trust the EndpointOps server\'s certificate.',
+     'Your IT team needs to re-enrol this computer; {help}.'),
+    (re.compile(r'could not be resolved|no such host|name or service not known|temporary failure in name resolution|nodename nor servname|name resolution', re.I),
+     'This computer could not look up the EndpointOps server\'s name.',
+     'Check your network or VPN, then use Check in now. If it keeps failing, {help}.'),
+    (re.compile(r'unable to connect|actively refused|timed out|timeout|unreachable|connection refused|no route to host', re.I),
+     'This computer could not connect to the EndpointOps server.',
+     'Check your network, VPN or firewall, then use Check in now. If it keeps failing, {help}.'),
+)
+GENERIC_FAILURE = ('The last run stopped before it finished.',
+                   'EndpointOps will try again at the next scheduled check-in. If it keeps failing, {help}.')
+
+
+def tray_failure_cause(message):
+    text = str(message or '')
+    for pattern, cause, next_step in FAILURE_CAUSES:
+        if pattern.search(text):
+            return cause, next_step
+    return GENERIC_FAILURE
+
+
+def mark_tray_failed(message):
+    # A failed run that could not report still tells the tray why: the cause is merged into the status file at once.
+    try:
+        try:
+            current = json.loads(TRAY_STATUS_PATH.read_text(encoding='utf-8'))
+        except Exception:
+            current = {}
+        if not isinstance(current, dict):
+            current = {}
+        cause, next_step = tray_failure_cause(message)
+        current.update({'GeneratedAt': now(), 'LastResult': 'Failed', 'FailureCause': cause, 'FailureNext': next_step})
+        TRAY_STATUS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = TRAY_STATUS_PATH.with_suffix('.tmp')
+        tmp.write_text(json.dumps(current, indent=2), encoding='utf-8')
+        os.replace(tmp, TRAY_STATUS_PATH)
+        os.chmod(TRAY_STATUS_PATH, 0o644)
+    except Exception:
+        pass
+
+
+RESTART_PROBE_PATH = TRAY_STATUS_PATH.parent / 'restart-probe.json'
+RESTART_PROBE_TTL_SECONDS = 6 * 3600
+
+
+def mac_restart_pending():
+    """True, False or None (unknown), for the tray's restart-needed notice.
+
+    Apple lists updates that need a restart as "Action: restart" in `softwareupdate -l`. The listing is a network
+    call, so the answer is kept for six hours. A listing that failed, timed out or could not be read is UNKNOWN,
+    and unknown never produces a warning.
+    """
+    try:
+        cached = json.loads(RESTART_PROBE_PATH.read_text(encoding='utf-8'))
+        if isinstance(cached, dict) and isinstance(cached.get('Pending'), bool) and time.time() - float(cached.get('At') or 0) < RESTART_PROBE_TTL_SECONDS:
+            return cached['Pending']
+    except Exception:
+        pass
+    try:
+        proc = subprocess.run(['softwareupdate', '-l'], capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0:
+            return None
+        listing = (proc.stdout or '') + (proc.stderr or '')
+        if not re.search(r'No new software available|Software Update found|Label:', listing, re.I):
+            return None
+        pending = bool(re.search(r'Action:\s*restart|\[restart\]', listing, re.I))
+    except Exception:
+        return None
+    try:
+        RESTART_PROBE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        RESTART_PROBE_PATH.write_text(json.dumps({'At': time.time(), 'Pending': pending}), encoding='utf-8')
+        os.chmod(RESTART_PROBE_PATH, 0o644)
+    except Exception:
+        pass
+    return pending
+
+
+
 def write_tray_status(cfg, report, tray_settings):
     """Best-effort local status file for the native tray companion. Never
     raises: a status-file write failure must not break the check-in."""
@@ -2886,6 +2975,10 @@ def write_tray_status(cfg, report, tray_settings):
             'AgentUpdate': report.get('AgentUpdate') or {},
             'TrayCompanion': tray_settings or {},
         }
+        status['RebootRequired'] = mac_restart_pending()
+        if status['LastResult'] == 'Failed':
+            pending = read_last_failure() or {}
+            status['FailureCause'], status['FailureNext'] = tray_failure_cause(pending.get('Message') or report.get('Message') or '')
         tmp = TRAY_STATUS_PATH.with_suffix('.tmp')
         tmp.write_text(json.dumps(status, indent=2), encoding='utf-8')
         os.replace(tmp, TRAY_STATUS_PATH)

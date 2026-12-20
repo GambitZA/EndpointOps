@@ -43,6 +43,12 @@ producing a policy that would verify, store, and then be refused on every
 endpoint at apply time -- see validate_policy_timestamp_format() in
 endpointops_policy_signing.py.
 
+Exclusions: add `"exclude": [{"scope_type": "tag", "scope_value": "engineering"}, {"scope_type": "group", "scope_value": "Lab"}]`
+to apply the policy to its scope except the named tags and groups. The list is signed with the policy; the signer refuses a
+malformed list, an entry that is not a tag or group, a repeated entry, and an exception equal to the policy's own scope (the policy
+would reach nothing). A policy with exclusions is written with `"schema_version": 2`, which this signer adds. A policy without
+exclusions signs to exactly the bytes it always did.
+
 Output adds `signature` (base64), `signature_algorithm`, and `canonicalization`
 alongside the input fields, ready for insertion into the desired_state_policies
 table (or for a server-side admin API to accept and re-verify before storing).
@@ -254,6 +260,7 @@ def main(argv) -> int:
     signature = signing.sign_policy(policy, private_key)
 
     signed_policy = dict(policy)
+    signed_policy.update(signing.signed_extras(policy))
     signed_policy["signature"] = base64.b64encode(signature).decode("ascii")
     signed_policy["signature_algorithm"] = signing.SIGNATURE_ALGORITHM
     signed_policy["canonicalization"] = signing.CANONICALIZATION

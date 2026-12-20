@@ -924,6 +924,7 @@ def make_handler(app: "SignerApp"):
                     self._reply_json(500, {"ok": False, "error": "Signing failed."}, origin)
                     return
                 signed = dict(req.unsigned_policy)
+                signed.update(signing.signed_extras(req.unsigned_policy))
                 signed["signature"] = base64.b64encode(signature).decode("ascii")
                 signed["signature_algorithm"] = signing.SIGNATURE_ALGORITHM
                 signed["canonicalization"] = signing.CANONICALIZATION
@@ -1243,8 +1244,18 @@ class EscrowWizard:
 
     def _step_5(self):
         result = self.result or {}
-        self._text(self.body, "Now place the two files on your Core and switch escrow on. The commands below do the copying; "
-                              "type your own login for the Core first. Any file-transfer tool works too.", pady=(0, 8))
+        self._text(self.body, "Place the two files on your Core and switch escrow on. Do both parts: the files first, then the Core Settings.", pady=(0, 6))
+        public_remote = f"{escrow_keygen.DEFAULT_CORE_PUBLIC_KEY_DIR}/{escrow_keygen.KEY_NAME}{escrow_keygen.PUBLIC_SUFFIX}"
+        self.settings_steps = tk.Frame(self.body, bg=P["bg"])
+        self.settings_steps.pack(fill="x")
+        self._text(self.settings_steps, "In Core Settings (after the files are copied):", "text", 10, (0, 2))
+        for number, line in enumerate((
+            f"Set Escrow public key file to {public_remote}",
+            "Tick Escrow BitLocker recovery keys and save.",
+            f"Open Recovery keys, then Escrow key, and check the fingerprint starts {str(result.get('Fingerprint', ''))[:16]}…. If it differs, turn escrow off.",
+        ), 1):
+            self._text(self.settings_steps, f"{number}.  {line}", pady=(0, 2))
+        self._text(self.body, "To copy the files, type your own login for the Core; the commands below do the copying. Any file-transfer tool works too.", pady=(8, 6))
         grid = tk.Frame(self.body, bg=P["bg"])
         grid.pack(fill="x")
         grid.columnconfigure(1, weight=1)
@@ -1258,28 +1269,20 @@ class EscrowWizard:
 
         holder = tk.Frame(self.body, bg=P["bg"])
         holder.pack(fill="x", pady=(8, 0))
+        self.commands_holder = holder
 
         def paint(*_):
             self._clear(holder)
             commands = escrow_keygen.core_install_commands(result["PublicKeyPath"], result["PrivateKeyPath"], self.ssh_var.get(), self.data_dir_var.get())
             self.commands = commands
-            make_text(holder, commands, 6, mono=True).pack(fill="x")
+            make_text(holder, commands, 4, mono=True).pack(fill="x")
 
         paint()
         self.ssh_var.trace_add("write", paint)
         self.data_dir_var.trace_add("write", paint)
         copy = make_button(self.body, "Copy", lambda: None)
         copy.config(command=lambda: self._copy(self.commands, copy))
-        copy.pack(anchor="w", pady=(8, 8))
-
-        public_remote = f"{escrow_keygen.DEFAULT_CORE_PUBLIC_KEY_DIR}/{escrow_keygen.KEY_NAME}{escrow_keygen.PUBLIC_SUFFIX}"
-        self._text(self.body, "Then, in Core Settings:", "text", 10, (4, 2))
-        for line in (
-            f"Set Escrow public key file to {public_remote}",
-            "Tick Escrow BitLocker recovery keys and save",
-            f"Open Recovery keys, then Escrow key, and check the fingerprint starts {str(result.get('Fingerprint', ''))[:16]}…. If it differs, turn escrow off.",
-        ):
-            self._text(self.body, "•  " + line, pady=(0, 2))
+        copy.pack(anchor="w", pady=(8, 0))
         self._buttons("Finish", self._close, back=False, cancel=False)
 
 
@@ -1909,6 +1912,7 @@ class SignerApp:
         make_kv(details.body, [
             ("Capability", p.get("capability", ""), True),
             ("Scope", scope),
+            ("Except", signing.describe_exclusions(p) or "(none)"),
             ("Risk tier", lambda parent: make_chip(parent, risk or "(none)", risk_tone)),
             ("Policy id", f"{p.get('id', '')} (version {p.get('version', '')})", True),
             ("Maintenance window", p.get("maintenance_window_id") or "(none)"),

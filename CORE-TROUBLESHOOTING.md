@@ -775,7 +775,8 @@ If the `ServiceChecks` field is absent from the record, the agent has not report
 | Symptom | Checks |
 |---|---|
 | Tray icon does not appear | Confirm `TrayCompanion.Enabled=true`, that the task at `TrayCompanion.TrayTaskPath` and `TrayCompanion.TrayTaskName` exists, and that the user has signed out and in since installation. |
-| Run updates now is missing | Confirm `TrayCompanion.AllowManualUpdate=true`. The menu item is hidden when manual requests are off. |
+| Check in now is missing | Confirm `TrayCompanion.AllowStandardUsersToRequestUpdate` is not false. The button is hidden when on-demand check-ins are off. |
+| Contact service desk or Get help is missing | Turn on `TrayCompanion.ContactServiceDeskEnabled` and set `UserPrompt.ServiceDeskEmail`. Both options stay hidden until the address is set. |
 | Manual request is rejected | Read the latest EndpointOps log for request warnings. Common causes: `TrayCompanion` is off, the request time is stale, the computer name is wrong, the source is unsupported or the throttle window applies. |
 | Tray status is stale | Confirm the elevated updater has run at least once and created `LocalRoot\State\current-status.json`. |
 

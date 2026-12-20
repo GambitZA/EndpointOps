@@ -155,7 +155,7 @@ The operator audit stream is stored at `/var/log/endpointops-app/endpointops-aud
 The Windows tray companion is on by default. To change it, open **Settings** and select **Tray companion**.
 
 - It runs in the signed-in user's session without elevation, from the Standard install root. It writes user-session logs under `%LOCALAPPDATA%\EndpointOps`. It cannot run a package manager or a privileged update script directly.
-- A manual **Run updates now** request is written into the existing request queue as `Source=EndpointOpsTray` and `Choice=UpdateNow`. The elevated request processor validates the request as untrusted input, then creates a controlled one-shot updater task. An unelevated process can ask for an update, and only the elevated validator can act on it.
+- **Check in now** starts the Standard agent's own scheduled task. The tray companion runs without elevation, writes nothing to the request queue and holds no privileges; the agent does the work with its own rights and reports the result.
 - The updater writes endpoint status for the companion to `LocalRoot\State\current-status.json`.
 - It allows one instance per signed-in user, so the scheduled task, the HKLM `Run` fallback and the common Startup shortcut cannot leave duplicate tray processes running.
 - Allow-list the signed production script or app path rather than adding a broad PowerShell exclusion. For production, use signed scripts and avoid execution-policy bypass.

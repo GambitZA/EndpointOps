@@ -27,7 +27,8 @@ SIGNATURE_ALGORITHM = "rsa-pkcs1v15-sha256"
 CANONICALIZATION = "json-sort-keys-no-whitespace-v1"
 
 # Fixed allowlist of fields that participate in the signature, rather than every key
-# in the dict, so a newly added column is never covered by accident.
+# in the dict, so a newly added column is never covered by accident. `exclude` and `schema_version`
+# are added to the payload by signing_payload() only for a policy that has exclusions.
 #
 # `enabled` is not signed: suspending/resuming a policy is a local, immediate safety
 # action and does not change what the policy authorizes.
@@ -44,6 +45,100 @@ SIGNED_POLICY_FIELDS = (
     "created_at",
     "expires_at",
 )
+
+# Optional signed fields. Present in the signed payload only when a policy has exclusions, so a policy without them
+# signs to exactly the bytes it always did. `schema_version` travels with `exclude` so a verifier that does not know
+# exclusions fails to verify the policy (its payload lacks both) and a newer verifier can refuse a version it does not know.
+EXCLUSION_SCHEMA_VERSION = 2
+SUPPORTED_POLICY_SCHEMA_VERSIONS = (EXCLUSION_SCHEMA_VERSION,)
+EXCLUSION_SCOPE_TYPES = ("tag", "group")
+MAX_POLICY_EXCLUSIONS = 20
+MAX_EXCLUSION_VALUE_LENGTH = 200
+
+
+def parse_exclusions(raw: Any):
+    """Reads a policy's exclusion list. Returns (entries, problem). `entries` is a list of
+    {"scope_type", "scope_value"} dicts, empty when the policy has none; `problem` is None, or a plain sentence
+    saying what is wrong, in which case `entries` is empty and the list must be treated as malformed.
+
+    `raw` is the list itself, its JSON text (the stored column), or None. An absent, empty or blank value is
+    "no exclusions", never malformed."""
+    if raw is None:
+        return [], None
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            raw = bytes(raw).decode("utf-8")
+        except UnicodeDecodeError:
+            return [], "the exclusion list is not readable text"
+    if isinstance(raw, str):
+        if not raw.strip():
+            return [], None
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return [], "the exclusion list is not valid JSON"
+    if raw is None:
+        return [], None
+    if not isinstance(raw, list):
+        return [], "the exclusion list must be a list of {scope_type, scope_value} entries"
+    if not raw:
+        return [], None
+    if len(raw) > MAX_POLICY_EXCLUSIONS:
+        return [], f"a policy can have at most {MAX_POLICY_EXCLUSIONS} exclusions, this one has {len(raw)}"
+    out = []
+    seen = set()
+    for index, entry in enumerate(raw, start=1):
+        label = f"exclusion {index}"
+        if not isinstance(entry, dict):
+            return [], f"{label} is not a {{scope_type, scope_value}} entry"
+        if set(entry) != {"scope_type", "scope_value"}:
+            return [], f"{label} must have exactly scope_type and scope_value"
+        scope_type = entry["scope_type"]
+        scope_value = entry["scope_value"]
+        if not isinstance(scope_type, str) or scope_type not in EXCLUSION_SCOPE_TYPES:
+            return [], f"{label} has scope_type {scope_type!r}; use 'tag' or 'group'"
+        if not isinstance(scope_value, str) or not scope_value.strip():
+            return [], f"{label} has no name; pick a {scope_type}"
+        if scope_value != scope_value.strip():
+            return [], f"{label} has spaces before or after the name; remove them"
+        if len(scope_value) > MAX_EXCLUSION_VALUE_LENGTH:
+            return [], f"{label} is longer than {MAX_EXCLUSION_VALUE_LENGTH} characters"
+        key = (scope_type, scope_value)
+        if key in seen:
+            return [], f"{label} repeats {scope_type} '{scope_value}'; list each exception once"
+        seen.add(key)
+        out.append({"scope_type": scope_type, "scope_value": scope_value})
+    return out, None
+
+
+def policy_exclusion_source(policy: Dict[str, Any]) -> Any:
+    if "exclude" in policy:
+        return policy.get("exclude")
+    return policy.get("exclude_json")
+
+
+def validate_policy_exclusions(policy: Dict[str, Any]) -> None:
+    """Raises ValueError when the exclusion list is malformed, names something other than a tag or group, or would cancel the
+    whole scope. Called from sign_policy() and again when a signed policy is stored."""
+    entries, problem = parse_exclusions(policy_exclusion_source(policy))
+    if problem:
+        raise ValueError(f"invalid exclusions: {problem}")
+    version = policy.get("schema_version")
+    if version is not None and version not in SUPPORTED_POLICY_SCHEMA_VERSIONS:
+        raise ValueError(f"policy schema_version {version!r} is newer than this software understands; update before signing or storing it")
+    if not entries:
+        return
+    scope_type = str(policy.get("scope_type") or "").strip()
+    scope_value = str(policy.get("scope_value") or "").strip()
+    if scope_type not in ("*", "tag", "group"):
+        raise ValueError("exclusions can only be used on a policy for all endpoints, a tag or a group")
+    for entry in entries:
+        if scope_type == entry["scope_type"] and scope_value == entry["scope_value"]:
+            raise ValueError(
+                f"the exclusion '{scope_value}' is the same {scope_type} the policy applies to, so the policy would reach no endpoint. "
+                "Remove the exclusion, or choose a different scope."
+            )
+
 
 # Kept in sync by hand with Server/endpointops_datastore.py's
 # CAPABILITY_CATALOG_SEED_ROWS and endpointops-broker/src/capabilities/mod.rs's match
@@ -192,7 +287,32 @@ def signing_payload(policy: Dict[str, Any]) -> Dict[str, Any]:
     missing = [field for field in SIGNED_POLICY_FIELDS if field not in policy]
     if missing:
         raise ValueError(f"Policy is missing required signed field(s): {missing}")
-    return {field: policy[field] for field in SIGNED_POLICY_FIELDS}
+    payload = {field: policy[field] for field in SIGNED_POLICY_FIELDS}
+    version = policy.get("schema_version")
+    if version is not None and version not in SUPPORTED_POLICY_SCHEMA_VERSIONS:
+        raise ValueError(f"policy schema_version {version!r} is newer than this software understands; update before signing or storing it")
+    entries, problem = parse_exclusions(policy_exclusion_source(policy))
+    if problem:
+        raise ValueError(f"invalid exclusions: {problem}")
+    if entries:
+        payload["exclude"] = entries
+        payload["schema_version"] = EXCLUSION_SCHEMA_VERSION
+    return payload
+
+
+def signed_extras(policy: Dict[str, Any]) -> Dict[str, Any]:
+    """The optional signed fields (`exclude`, `schema_version`) a signed policy file must carry beside the required ones so a
+    verifier can rebuild the exact payload. Empty for a policy with no exclusions."""
+    payload = signing_payload(policy)
+    return {k: payload[k] for k in ("exclude", "schema_version") if k in payload}
+
+
+def describe_exclusions(policy: Dict[str, Any]) -> str:
+    """Plain-words list of a policy's exceptions for a confirmation prompt, or '' when it has none."""
+    entries, problem = parse_exclusions(policy_exclusion_source(policy))
+    if problem:
+        return f"(unreadable: {problem})"
+    return ", ".join(f"{e['scope_type']} {e['scope_value']}" for e in entries)
 
 
 def sign_policy(policy: Dict[str, Any], private_key) -> bytes:
@@ -211,6 +331,7 @@ def sign_policy(policy: Dict[str, Any], private_key) -> bytes:
     payload = signing_payload(policy)
     validate_policy_risk_tier(payload["capability"], payload["risk_tier"])
     validate_policy_scope(payload["capability"], payload["scope_type"])
+    validate_policy_exclusions(policy)
     validate_policy_timestamp_format(payload)
     return private_key.sign(canonical_json_bytes(payload), padding.PKCS1v15(), hashes.SHA256())
 

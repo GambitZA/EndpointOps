@@ -3,9 +3,10 @@
 EndpointOpsTray.ps1
 
 Windows user-session tray companion for EndpointOps.
-Runs unelevated. It does not install updates directly. Optional manual update
-requests are written to the existing request queue and validated by the elevated
-EndpointOps request processor before any privileged action is taken.
+Runs unelevated. It does not install updates directly. Left-click shows a status
+card (status, what happens next, last check-in and up to three actions); right-click
+shows Get help, About and Exit. Check in now starts the Standard agent's own
+scheduled task, which does the work with its own privileges.
 #>
 
 [CmdletBinding()]
@@ -17,7 +18,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$Script:Version = '26.12.18'
+$Script:Version = '26.12.20'
 
 function Hide-ConsoleWindow {
     # Hides the console window by handle; -WindowStyle Hidden is not honored when Windows Terminal is the console host.
@@ -152,7 +153,6 @@ if ([string]::IsNullOrWhiteSpace($ConfigPath)) { $ConfigPath = Join-Path $Script
 if (-not (Test-Path -LiteralPath $ConfigPath)) { throw "Config not found: $ConfigPath" }
 $Script:Config = Read-JsonFile -Path $ConfigPath
 $Script:TrayConfig = Get-Prop -Object $Script:Config -Name 'TrayCompanion' -Default ([pscustomobject]@{})
-$Script:DashboardUrl = [string](Get-Prop -Object $Script:TrayConfig -Name 'DashboardUrl' -Default '')
 # Decide whether this launch will run before stopping any running instance.
 if (-not [bool](Get-Prop -Object $Script:TrayConfig -Name 'Enabled' -Default $false)) {
     Write-TrayLog 'TrayCompanion.Enabled=false. Exiting without disturbing any instance that is already running.'
@@ -318,7 +318,7 @@ function New-UnknownStatus {
     return [pscustomobject][ordered]@{
         LastResult='Unknown'; CurrentlyRunning=$false; RebootRequired=$false; LastRunEnd=''
         LastSuccessfulUpdateAt=''; DeferredUntil=''; NextScheduledRun=''; LastExitCode=''; StatusSource=''
-        UpdatedAt=''; LastBootAt=''
+        UpdatedAt=''; LastBootAt=''; FailureCause=''; FailureNext=''; Compliance=$null
     }
 }
 
@@ -360,7 +360,7 @@ function Get-StatusProbeScriptBlock {
         $status = [ordered]@{
             LastResult='Unknown'; CurrentlyRunning=$false; RebootRequired=$false; LastRunEnd=''
             LastSuccessfulUpdateAt=''; DeferredUntil=''; NextScheduledRun=''; LastExitCode=''; StatusSource=''
-            UpdatedAt=''; LastBootAt=''
+            UpdatedAt=''; LastBootAt=''; FailureCause=''; FailureNext=''; Compliance=$null
         }
         $keys = @($status.Keys | Where-Object { $_ -ne 'LastBootAt' })
         if (Test-Path -LiteralPath $StatusPath) {
@@ -486,14 +486,196 @@ function Read-CurrentStatus {
     if ($null -eq $Script:CachedStatus) { return (New-UnknownStatus) }
     return $Script:CachedStatus
 }
-function Get-StatusText {
-    param($Status)
-    if ([bool]$Status.CurrentlyRunning) { return 'Updates are currently running' }
-    if (Resolve-RebootWarningState -Status $Status) { return 'Reboot required' }
-    if ([string]$Status.LastResult -eq 'Success') { return 'Last update completed successfully' }
-    if ([string]$Status.LastResult -eq 'Failed') { return 'Last update failed' }
-    if ([string]$Status.DeferredUntil) { return 'Updates deferred' }
-    return 'No recent endpoint status'
+function Format-TrayTime {
+    param($Value)
+    try {
+        if ($null -eq $Value) { return '' }
+        $parsed = [datetime]::MinValue
+        if ($Value -is [datetime]) { $parsed = $Value }
+        elseif ([string]::IsNullOrWhiteSpace([string]$Value)) { return '' }
+        elseif (-not [datetime]::TryParse([string]$Value, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return '' }
+        return $parsed.ToLocalTime().ToString('dd MMM yyyy, HH:mm', [System.Globalization.CultureInfo]::CurrentCulture)
+    } catch {
+        return ''
+    }
+}
+
+function Get-ServiceDeskSettings {
+    # The tray shares the user prompt's service desk contact: the server sends it in TrayCompanion, and the local
+    # UserPrompt block is the fallback, so the address is configured in one place.
+    param($Config)
+    $tray = Get-Prop -Object $Config -Name 'TrayCompanion' -Default ([pscustomobject]@{})
+    $prompt = Get-Prop -Object $Config -Name 'UserPrompt' -Default ([pscustomobject]@{})
+    $email = [string](Get-Prop -Object $tray -Name 'ServiceDeskEmail' -Default '')
+    if ([string]::IsNullOrWhiteSpace($email)) { $email = [string](Get-Prop -Object $prompt -Name 'ServiceDeskEmail' -Default '') }
+    $subject = [string](Get-Prop -Object $tray -Name 'ServiceDeskSubject' -Default '')
+    if ([string]::IsNullOrWhiteSpace($subject)) { $subject = [string](Get-Prop -Object $prompt -Name 'ServiceDeskSubject' -Default '') }
+    if ([string]::IsNullOrWhiteSpace($subject)) { $subject = 'Endpoint update assistance request' }
+    $body = [string](Get-Prop -Object $tray -Name 'ServiceDeskBody' -Default '')
+    if ([string]::IsNullOrWhiteSpace($body)) { $body = [string](Get-Prop -Object $prompt -Name 'ServiceDeskBody' -Default '') }
+    [pscustomobject]@{
+        Enabled = [bool](Get-Prop -Object $tray -Name 'ContactServiceDeskEnabled' -Default $false)
+        Email   = $email.Trim()
+        Subject = $subject
+        Body    = $body
+    }
+}
+
+function Test-ServiceDeskAvailable {
+    param($Config)
+    $desk = Get-ServiceDeskSettings -Config $Config
+    return ([bool]$desk.Enabled -and -not [string]::IsNullOrWhiteSpace([string]$desk.Email))
+}
+
+function Get-ServiceDeskMailToUri {
+    # A pre-filled mailto naming this computer and its current status; $null when no usable address is configured.
+    param($Config, [string]$Computer, $Card)
+    try {
+        $desk = Get-ServiceDeskSettings -Config $Config
+        if ([string]::IsNullOrWhiteSpace([string]$desk.Email)) { return $null }
+        $address = (New-Object System.Net.Mail.MailAddress([string]$desk.Email)).Address
+        # Only a narrow character set can be placed in a mailto: safely; '&', '?', '=' and '#' could add a field, '%' starts an escape.
+        if ($address -notmatch "^[A-Za-z0-9._+'!~-]+@[A-Za-z0-9.-]+$") { return $null }
+        $body = ([string]$desk.Body).Replace('%COMPUTERNAME%', $Computer)
+        if ([string]::IsNullOrWhiteSpace($body)) { $body = "Hello Service Desk,`r`n`r`nI need assistance with my computer $Computer." }
+        $body += "`r`n`r`nComputer: $Computer`r`nCurrent status: $($Card.Headline). $($Card.Detail)`r`n`r`nThank you."
+        return ('mailto:{0}?subject={1}&body={2}' -f $address, [System.Uri]::EscapeDataString([string]$desk.Subject), [System.Uri]::EscapeDataString($body))
+    } catch {
+        return $null
+    }
+}
+
+function Get-StatusCard {
+    # One plain-language card. The status is "Success" or a description of the cause and what happens next, never a
+    # raw status value. The wording matches the Linux and macOS companions.
+    param($Status, [bool]$DeskAvailable = $false)
+    $help = if ($DeskAvailable) { 'contact the service desk' } else { 'tell your IT team' }
+    $lastCheckIn = Format-TrayTime -Value (Get-Prop -Object $Status -Name 'LastRunEnd' -Default '')
+    if ([string]::IsNullOrWhiteSpace($lastCheckIn)) { $lastCheckIn = Format-TrayTime -Value (Get-Prop -Object $Status -Name 'UpdatedAt' -Default '') }
+    if ([string]::IsNullOrWhiteSpace($lastCheckIn)) { $lastCheckIn = 'Not recorded' }
+    $card = [ordered]@{ State = 'off'; Headline = ''; Detail = ''; Next = ''; Conformance = (Get-ConformanceLine -Compliance (Get-Prop -Object $Status -Name 'Compliance' -Default $null)); LastCheckIn = $lastCheckIn; UpdateWaiting = $false; Busy = $false }
+    $result = [string](Get-Prop -Object $Status -Name 'LastResult' -Default '')
+    $deferred = [string](Get-Prop -Object $Status -Name 'DeferredUntil' -Default '')
+    if ([bool](Get-Prop -Object $Status -Name 'CurrentlyRunning' -Default $false)) {
+        $card.State = 'run'; $card.Busy = $true
+        $card.Headline = 'Fixing things now'
+        $card.Detail = 'EndpointOps is applying changes on this computer.'
+        $card.Next = 'You can keep working. This usually takes a few minutes.'
+    } elseif (Resolve-RebootWarningState -Status $Status) {
+        $card.State = 'att'; $card.UpdateWaiting = $true
+        $card.Headline = 'Restart needed'
+        $card.Detail = 'Updates are installed but need a restart to finish.'
+        $card.Next = 'Save your work and restart when it suits you. EndpointOps never restarts this computer without a warning.'
+    } elseif (-not [string]::IsNullOrWhiteSpace($deferred)) {
+        $when = Format-TrayTime -Value $deferred
+        $card.State = 'att'; $card.UpdateWaiting = $true
+        $card.Headline = 'Updates are postponed'
+        $card.Detail = $(if ($when) { "Updates were postponed until $when." } else { 'Updates were postponed.' })
+        $card.Next = 'They will run then. Use Open update prompt to choose a different time.'
+    } elseif ($result -eq 'Failed') {
+        $nextRun = Format-TrayTime -Value (Get-Prop -Object $Status -Name 'NextScheduledRun' -Default '')
+        $card.State = 'bad'
+        $card.Headline = 'Last check-in did not finish'
+        $cause = ([string](Get-Prop -Object $Status -Name 'FailureCause' -Default '')).Trim()
+        $nextStep = ([string](Get-Prop -Object $Status -Name 'FailureNext' -Default '')).Trim()
+        $card.Detail = $(if ($cause) { "Last result: $cause" } else { 'Last result: the last run stopped before it finished.' })
+        if ($nextStep) {
+            $card.Next = $nextStep.Replace('{help}', $help)
+        } else {
+            $again = $(if ($nextRun) { "at $nextRun" } else { 'at the next scheduled check-in' })
+            $card.Next = "EndpointOps will try again $again. If it keeps failing, $help."
+        }
+    } elseif ($result -eq 'Success') {
+        $card.State = 'ok'
+        $card.Headline = 'Your computer is up to date'
+        $card.Detail = 'Last result: Success'
+        $card.Next = 'Nothing to do. EndpointOps checks in again automatically.'
+    } else {
+        $card.Headline = 'No recent status'
+        $card.Detail = 'This computer has not completed a check-in yet.'
+        $card.Next = "Use Check in now. If it does not help, $help."
+    }
+    return [pscustomobject]$card
+}
+
+function Get-ConformanceLine {
+    # Says whether this computer meets the organisation's requirements, from the summary the agent already wrote.
+    param($Compliance)
+    if ($null -eq $Compliance) { return 'Conformance: not checked yet' }
+    $missing = 0; $failing = 0
+    try { $missing = [int](Get-Prop -Object $Compliance -Name 'MissingSoftwareCount' -Default 0) } catch { }
+    try { $failing = [int](Get-Prop -Object $Compliance -Name 'NonCompliantResultCount' -Default 0) } catch { }
+    $overall = Get-Prop -Object $Compliance -Name 'OverallCompliant' -Default $null
+    if ($null -eq $overall) { return 'Conformance: not checked yet' }
+    if ([bool]$overall -and $missing -le 0 -and $failing -le 0) { return "Conformance: this computer meets your organisation's requirements" }
+    $why = New-Object System.Collections.Generic.List[string]
+    if ($missing -gt 0) { $why.Add($(if ($missing -eq 1) { '1 required program missing' } else { "$missing required programs missing" })) }
+    if ($failing -gt 0) { $why.Add($(if ($failing -eq 1) { '1 check not passing' } else { "$failing checks not passing" })) }
+    if ($why.Count -eq 0) { return 'Conformance: needs attention' }
+    return 'Conformance: needs attention (' + ($why -join ', ') + ')'
+}
+
+function Get-TrayBranding {
+    # The admin's Branding settings as sent by the server, with a safe default when none are set or any is malformed.
+    param($TrayConfig)
+    $name = ([string](Get-Prop -Object $TrayConfig -Name 'BrandName' -Default '')).Trim()
+    if ($name.Length -gt 80) { $name = $name.Substring(0, 80) }
+    $accent = ([string](Get-Prop -Object $TrayConfig -Name 'BrandAccentColor' -Default '')).Trim()
+    if ($accent -notmatch '^#[0-9A-Fa-f]{6}$') { $accent = '' }
+    $logo = ([string](Get-Prop -Object $TrayConfig -Name 'BrandLogoDataUri' -Default '')).Trim()
+    if ($logo -notmatch '^data:image/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$' -or $logo.Length -gt 400000) { $logo = '' }
+    return [pscustomobject]@{ Name = $name; Accent = $accent; Logo = $logo }
+}
+
+function Get-CardActions {
+    # At most three buttons, in this order.
+    param($TrayConfig, $Card, [bool]$DeskAvailable)
+    $actions = New-Object System.Collections.Generic.List[string]
+    if ([bool](Get-Prop -Object $TrayConfig -Name 'AllowStandardUsersToRequestUpdate' -Default $true)) { $actions.Add('CheckIn') }
+    if ([bool]$Card.UpdateWaiting -and [bool](Get-Prop -Object $TrayConfig -Name 'AllowUserPrompt' -Default $true)) { $actions.Add('UpdatePrompt') }
+    if ($DeskAvailable) { $actions.Add('ServiceDesk') }
+    return $actions.ToArray()
+}
+
+function Get-CheckInConfirmationText {
+    return 'Check in with the EndpointOps server now? This asks the EndpointOps agent on this computer to run immediately.'
+}
+
+function Get-CheckInOutcome {
+    # What happened and, on failure, what to do next.
+    param([bool]$Started, [string]$Detail, [bool]$DeskAvailable)
+    if ($Started) {
+        return [pscustomobject]@{ Ok = $true; Title = 'Check-in started'; Body = 'EndpointOps is checking in now. Status refreshes when it finishes, usually within a minute.' }
+    }
+    $help = if ($DeskAvailable) { 'contact the service desk' } else { 'tell your IT team' }
+    $reason = if ([string]::IsNullOrWhiteSpace($Detail)) { '' } else { " ($($Detail.Trim()))" }
+    return [pscustomobject]@{ Ok = $false; Title = 'Could not check in'; Body = "The check-in could not be started$reason. Try again in a few minutes. If it keeps failing, $help." }
+}
+
+function Get-TrayPalette {
+    param([bool]$Dark, [string]$Accent = '')
+    $palette = Get-TrayBasePalette -Dark $Dark
+    if ($Accent -match '^#[0-9A-Fa-f]{6}$') { $palette.Accent = $Accent; $palette.Run = $Accent; $palette.Ring = $Accent }
+    return $palette
+}
+
+function Get-TrayBasePalette {
+    param([bool]$Dark)
+    if ($Dark) {
+        return @{ Surface = '#202024'; Raised = '#26262b'; Line = '#34343a'; Text = '#ececef'; Muted = '#a6a6ad'; Accent = '#2563eb'; AccentText = '#ffffff'; Ring = '#8ab4ff'; Hover = '#2c2c32'
+                  ok = '#13bf89'; run = '#2563eb'; att = '#e0a030'; bad = '#f47a7a'; off = '#8c8c93' }
+    }
+    return @{ Surface = '#f7f7f9'; Raised = '#e6e6ea'; Line = '#c9c9d0'; Text = '#18181b'; Muted = '#55555c'; Accent = '#1d4ed8'; AccentText = '#ffffff'; Ring = '#1d4ed8'; Hover = '#e9e9ed'
+              ok = '#0a7d5a'; run = '#1d4ed8'; att = '#8a5a00'; bad = '#b42323'; off = '#66666d' }
+}
+
+function Test-SystemUsesDarkTheme {
+    try {
+        $value = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop
+        return ([int]$value -eq 0)
+    } catch {
+        return $true
+    }
 }
 
 # A reboot notice is a balloon, never a dialog, and it is not repeated every
@@ -528,7 +710,7 @@ function Update-RebootNotice {
     param($Status)
     try {
         $pending = [bool](Resolve-RebootWarningState -Status $Status)
-        $enabled = [bool](Get-Prop -Object $Script:TrayConfig -Name 'ShowRebootWarning' -Default $true)
+        $enabled = [bool](Get-Prop -Object $Script:TrayConfig -Name 'ShowRebootWarning' -Default $true) -and (Test-ToastsEnabled)
         if (-not $pending) { $Script:RebootNoticeLastShown = $null; return }
         $now = Get-Date
         if (-not (Test-RebootNoticeDue -Enabled $enabled -Pending $pending -LastShownAt $Script:RebootNoticeLastShown -Now $now -ReminderMinutes $Script:RebootNoticeReminderMinutes)) { return }
@@ -543,13 +725,6 @@ function Update-RebootNotice {
     } catch {
         Write-TrayLog ("Could not show the restart-needed notice: {0}" -f $_.Exception.Message) 'WARN'
     }
-}
-function Get-LatestLogPath {
-    $logRoot=Join-Path (Get-LocalRoot) 'Logs'
-    if (-not (Test-Path -LiteralPath $logRoot)) { return '' }
-    $latest=Get-ChildItem -LiteralPath $logRoot -Recurse -Filter 'EndpointOps-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($latest) { return $latest.FullName }
-    return ''
 }
 function Assert-RequestQueueIsGenuine {
     # The tray runs unelevated, so it only checks the queue and never creates it: a directory a standard user
@@ -592,17 +767,12 @@ function Resolve-UsableRequestQueue {
     throw "The request queue '$queue' is not provisioned and the elevated request processor did not create it. Install the tray task, or run the EndpointOps request processor task once, then try again."
 }
 
-function Write-ManualUpdateRequest {
-    $tray=$Script:TrayConfig
-    if (-not [bool](Get-Prop -Object $tray -Name 'AllowManualUpdate' -Default $false)) { throw 'Manual update requests are disabled by TrayCompanion.AllowManualUpdate.' }
+function Write-CheckInRequest {
     $result = [ordered]@{
         RequestQueued = $false
         RequestPath = ''
         ProcessorTaskSignaled = $false
         ProcessorTaskMessage = ''
-        AgentTaskAttempted = $false
-        AgentTaskStarted = $false
-        AgentTaskMessage = ''
     }
     $queue=Resolve-UsableRequestQueue
     $stamp=(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmssfff')
@@ -613,11 +783,11 @@ function Write-ManualUpdateRequest {
         SchemaVersion=$Script:Version
         ComputerName=$env:COMPUTERNAME
         UserName=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-        Choice='UpdateNow'
+        Choice='CheckInNow'
         SelectedAt=(Get-Date).ToString('o')
         DeferredUntil=''
         Source='EndpointOpsTray'
-        Reason='User selected Run updates now from tray companion'
+        Reason='User selected Check in now from the tray companion'
     }
     # Exclusive create, then a non-overwriting move: neither the staging file nor the final name may already exist,
     # so a planted file is never written through.
@@ -637,11 +807,11 @@ function Write-ManualUpdateRequest {
         [System.IO.File]::Move($tmp, $dst)
     } catch {
         Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-        throw "Could not write the manual update request to '$dst': $($_.Exception.Message)"
+        throw "Could not write the check-in request to '$dst': $($_.Exception.Message)"
     }
     $result.RequestQueued = $true
     $result.RequestPath = $dst
-    Write-TrayLog "Queued manual update request: $dst"
+    Write-TrayLog "Queued check-in request: $dst"
     try {
         Start-ScheduledTask -TaskPath (Get-ProcessorTaskPath) -TaskName (Get-ProcessorTaskName) -ErrorAction Stop
         $result.ProcessorTaskSignaled = $true
@@ -651,10 +821,6 @@ function Write-ManualUpdateRequest {
         $result.ProcessorTaskMessage = "Could not start request processor task: $($_.Exception.Message)"
         Write-TrayLog $result.ProcessorTaskMessage 'WARN'
     }
-    $agentTask = Start-ImmediateStandardCheckIn
-    $result.AgentTaskAttempted = [bool]$agentTask.Attempted
-    $result.AgentTaskStarted = [bool]$agentTask.Started
-    $result.AgentTaskMessage = [string]$agentTask.Message
     return [pscustomobject]$result
 }
 
@@ -741,81 +907,505 @@ function Set-TrayIconState {
     $notify.Icon = [System.Drawing.SystemIcons]::Application
 }
 
+function Initialize-TrayDpiAwareness {
+    # Per-monitor awareness keeps the card and menu sharp on high-DPI displays; failure leaves the system default.
+    try {
+        if (-not ('EndpointOps.TrayNative' -as [type])) {
+            Add-Type -Name TrayNative -Namespace EndpointOps -MemberDefinition @'
+[DllImport("user32.dll")]
+public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+[DllImport("user32.dll")]
+public static extern bool SetProcessDPIAware();
+[DllImport("dwmapi.dll")]
+public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+'@ -ErrorAction Stop
+        }
+        try { if (-not [EndpointOps.TrayNative]::SetProcessDpiAwarenessContext([IntPtr](-4))) { [void][EndpointOps.TrayNative]::SetProcessDPIAware() } }
+        catch { [void][EndpointOps.TrayNative]::SetProcessDPIAware() }
+    } catch {
+        Write-TrayLog ("Could not enable high-DPI rendering: {0}" -f $_.Exception.Message) 'WARN'
+    }
+}
+
+function Set-RoundedWindowCorners {
+    # Windows 11 rounded corners (DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND); a no-op on earlier versions.
+    param([IntPtr]$Handle)
+    try {
+        $preference = 2
+        [void][EndpointOps.TrayNative]::DwmSetWindowAttribute($Handle, 33, [ref]$preference, 4)
+    } catch { }
+}
+
+function ConvertTo-TrayColor {
+    param([string]$Hex)
+    return [System.Drawing.ColorTranslator]::FromHtml($Hex)
+}
+
+function Get-TrayFont {
+    param([single]$Size, [System.Drawing.FontStyle]$Style = [System.Drawing.FontStyle]::Regular)
+    $family = 'Segoe UI'
+    try { if ((New-Object System.Drawing.Text.InstalledFontCollection).Families.Name -contains 'Segoe UI Variable Text') { $family = 'Segoe UI Variable Text' } } catch { }
+    return (New-Object System.Drawing.Font($family, $Size, $Style, [System.Drawing.GraphicsUnit]::Point))
+}
+
+function Initialize-TrayMenuTheme {
+    # Menu colours for the right-click menu. Without the compiled renderer the menu falls back to per-item colours.
+    try {
+        if (-not ('EndpointOps.TrayMenuRenderer' -as [type])) {
+            Add-Type -ReferencedAssemblies 'System.Windows.Forms','System.Drawing' -TypeDefinition @'
+using System.Drawing;
+using System.Windows.Forms;
+namespace EndpointOps {
+    public class TrayMenuColors : ProfessionalColorTable {
+        private readonly Color back, hover, line;
+        public TrayMenuColors(Color back, Color hover, Color line) { this.back = back; this.hover = hover; this.line = line; UseSystemColors = false; }
+        public override Color ToolStripDropDownBackground { get { return back; } }
+        public override Color MenuBorder { get { return line; } }
+        public override Color MenuItemBorder { get { return hover; } }
+        public override Color MenuItemSelected { get { return hover; } }
+        public override Color MenuItemSelectedGradientBegin { get { return hover; } }
+        public override Color MenuItemSelectedGradientEnd { get { return hover; } }
+        public override Color ImageMarginGradientBegin { get { return back; } }
+        public override Color ImageMarginGradientMiddle { get { return back; } }
+        public override Color ImageMarginGradientEnd { get { return back; } }
+        public override Color SeparatorDark { get { return line; } }
+        public override Color SeparatorLight { get { return line; } }
+    }
+    public class TrayMenuRenderer : ToolStripProfessionalRenderer {
+        private readonly Color text;
+        public TrayMenuRenderer(ProfessionalColorTable table, Color text) : base(table) { this.text = text; RoundedEdges = false; }
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = text; base.OnRenderItemText(e); }
+    }
+}
+'@ -ErrorAction Stop
+        }
+        return $true
+    } catch {
+        Write-TrayLog ("Could not load the themed menu renderer: {0}" -f $_.Exception.Message) 'WARN'
+        return $false
+    }
+}
+
+function Set-TrayMenuTheme {
+    param($Menu, [hashtable]$Palette, [bool]$RendererAvailable)
+    $Menu.Font = Get-TrayFont -Size 9.5
+    $Menu.BackColor = ConvertTo-TrayColor $Palette.Surface
+    $Menu.ForeColor = ConvertTo-TrayColor $Palette.Text
+    $Menu.ShowImageMargin = $false
+    if ($RendererAvailable) {
+        $table = New-Object EndpointOps.TrayMenuColors((ConvertTo-TrayColor $Palette.Surface), (ConvertTo-TrayColor $Palette.Hover), (ConvertTo-TrayColor $Palette.Line))
+        $Menu.Renderer = New-Object EndpointOps.TrayMenuRenderer($table, (ConvertTo-TrayColor $Palette.Text))
+    }
+    foreach ($item in $Menu.Items) {
+        $item.BackColor = ConvertTo-TrayColor $Palette.Surface
+        $item.ForeColor = ConvertTo-TrayColor $Palette.Text
+        $item.Padding = New-Object System.Windows.Forms.Padding(6, 5, 6, 5)
+    }
+}
+
+function Test-ToastsEnabled {
+    return [bool](Get-Prop -Object $Script:TrayConfig -Name 'ShowToastNotifications' -Default $true)
+}
+
+function Show-TrayToast {
+    # A Windows toast through the tray icon. It does nothing when the setting is off, and any failure is silent: the
+    # card shows the same information.
+    param([string]$Title, [string]$Body, [bool]$IsError = $false)
+    if (-not (Test-ToastsEnabled)) { return $false }
+    try {
+        $notify.BalloonTipTitle = $Title
+        $notify.BalloonTipText = $Body
+        $notify.BalloonTipIcon = $(if ($IsError) { [System.Windows.Forms.ToolTipIcon]::Warning } else { [System.Windows.Forms.ToolTipIcon]::Info })
+        $notify.ShowBalloonTip(10000)
+        return $true
+    } catch {
+        Write-TrayLog ("Could not show a toast notification: {0}" -f $_.Exception.Message) 'WARN'
+        return $false
+    }
+}
+
+$Script:AwaitingCheckInResult = $false
+$Script:LastSeenRunEnd = $null
+$Script:LastUpdateWaitingKey = ''
+
+function Update-StatusToasts {
+    # Toasts for a finished check-in the user asked for and for updates waiting on a postponement. The restart notice
+    # has its own reminder logic in Update-RebootNotice.
+    param($Status)
+    try {
+        $runEnd = [string](Get-Prop -Object $Status -Name 'LastRunEnd' -Default '')
+        if ($null -eq $Script:LastSeenRunEnd) { $Script:LastSeenRunEnd = $runEnd }
+        $running = [bool](Get-Prop -Object $Status -Name 'CurrentlyRunning' -Default $false)
+        if ($Script:AwaitingCheckInResult -and -not $running -and $runEnd -ne $Script:LastSeenRunEnd) {
+            $Script:AwaitingCheckInResult = $false
+            $card = Get-StatusCard -Status $Status -DeskAvailable (Test-ServiceDeskAvailable -Config $Script:Config)
+            if ($card.State -eq 'ok') { [void](Show-TrayToast -Title 'EndpointOps: check-in finished' -Body 'Success. Your computer is up to date.') }
+            elseif ($card.State -eq 'bad') { [void](Show-TrayToast -Title 'EndpointOps: check-in did not finish' -Body $card.Next -IsError $true) }
+        }
+        $Script:LastSeenRunEnd = $runEnd
+        $deferred = [string](Get-Prop -Object $Status -Name 'DeferredUntil' -Default '')
+        if ([string]::IsNullOrWhiteSpace($deferred) -or (Resolve-RebootWarningState -Status $Status)) { $Script:LastUpdateWaitingKey = ''; return }
+        if ($deferred -ne $Script:LastUpdateWaitingKey) {
+            $Script:LastUpdateWaitingKey = $deferred
+            $when = Format-TrayTime -Value $deferred
+            $text = $(if ($when) { "Updates are waiting and were postponed until $when. Click the EndpointOps icon to choose a different time." } else { 'Updates are waiting. Click the EndpointOps icon to choose a time.' })
+            [void](Show-TrayToast -Title 'EndpointOps: updates waiting' -Body $text)
+        }
+    } catch {
+        Write-TrayLog ("Could not evaluate toast notifications: {0}" -f $_.Exception.Message) 'WARN'
+    }
+}
+
+function Show-TrayMessage {
+    param([string]$Title, [string]$Body, [bool]$IsError = $false)
+    $icon = if ($IsError) { [System.Windows.Forms.MessageBoxIcon]::Warning } else { [System.Windows.Forms.MessageBoxIcon]::Information }
+    [System.Windows.Forms.MessageBox]::Show($Body, $Title, [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+}
+
+function Invoke-TrayCheckIn {
+    # Confirms when policy requires it, starts the Standard agent's own task, and returns what happened. Returns
+    # $null when the user declined.
+    $deskAvailable = Test-ServiceDeskAvailable -Config $Script:Config
+    if ([bool](Get-Prop -Object $Script:TrayConfig -Name 'RequireConfirmation' -Default $true)) {
+        $answer = [System.Windows.Forms.MessageBox]::Show((Get-CheckInConfirmationText), 'Check in now', [System.Windows.Forms.MessageBoxButtons]::OKCancel, [System.Windows.Forms.MessageBoxIcon]::Question)
+        if ($answer -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+    }
+    # A standard user usually cannot start the agent's task directly, so when that fails the request goes through the
+    # queue the elevated processor reads: it checks who wrote the file and then starts the task itself.
+    $started = Start-ImmediateStandardCheckIn
+    if ([bool]$started.Started) { $Script:AwaitingCheckInResult = $true; return (Get-CheckInOutcome -Started $true -Detail '' -DeskAvailable $deskAvailable) }
+    $detail = ''
+    try {
+        $queued = Write-CheckInRequest
+        if ([bool]$queued.RequestQueued -and [bool]$queued.ProcessorTaskSignaled) { $Script:AwaitingCheckInResult = $true; return (Get-CheckInOutcome -Started $true -Detail '' -DeskAvailable $deskAvailable) }
+        $detail = 'the request was saved but the EndpointOps request processor could not be started'
+    } catch {
+        Write-TrayLog ("Could not queue the check-in request: {0}" -f $_.Exception.Message) 'WARN'
+        $detail = 'the request could not be passed to the EndpointOps request processor'
+    }
+    return (Get-CheckInOutcome -Started $false -Detail $detail -DeskAvailable $deskAvailable)
+}
+
+function Open-TrayServiceDesk {
+    $card = Get-StatusCard -Status (Read-CurrentStatus) -DeskAvailable $true
+    $uri = Get-ServiceDeskMailToUri -Config $Script:Config -Computer $env:COMPUTERNAME -Card $card
+    try {
+        if ([string]::IsNullOrWhiteSpace($uri)) { throw 'No valid service desk address is configured.' }
+        Start-Process $uri | Out-Null
+    } catch {
+        Write-TrayLog ("Could not open the service desk email: {0}" -f $_.Exception.Message) 'WARN'
+        Show-TrayMessage -Title 'EndpointOps' -Body "No email program could be opened. Contact your service desk directly and mention this computer's name: $($env:COMPUTERNAME)." -IsError $true
+    }
+}
+
+$Script:CardForm = $null
+$Script:CardUi = $null
+$Script:CardBusy = $false
+$Script:CardClosedAt = [datetime]::MinValue
+
+function New-CardButton {
+    param([string]$Text, [bool]$Primary, [hashtable]$Palette, [scriptblock]$OnClick, [double]$Scale, [int]$Width)
+    $button = New-Object System.Windows.Forms.Button
+    $button.Text = $Text
+    $button.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $button.Font = Get-TrayFont -Size 9.5 -Style ([System.Drawing.FontStyle]::Bold)
+    $button.Height = [int](38 * $Scale)
+    $button.Width = $Width
+    $button.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, [int](8 * $Scale))
+    $button.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $line = ConvertTo-TrayColor $(if ($Primary) { $Palette.Accent } else { $Palette.Line })
+    $button.BackColor = ConvertTo-TrayColor $(if ($Primary) { $Palette.Accent } else { $Palette.Raised })
+    $button.ForeColor = ConvertTo-TrayColor $(if ($Primary) { $Palette.AccentText } else { $Palette.Text })
+    $button.FlatAppearance.BorderColor = $line
+    $button.FlatAppearance.BorderSize = 1
+    $button.Tag = @{ Ring = (ConvertTo-TrayColor $Palette.Ring); Line = $line }
+    $button.Add_GotFocus({ param($s, $e) $s.FlatAppearance.BorderSize = 2; $s.FlatAppearance.BorderColor = $s.Tag.Ring })
+    $button.Add_LostFocus({ param($s, $e) $s.FlatAppearance.BorderSize = 1; $s.FlatAppearance.BorderColor = $s.Tag.Line })
+    $button.Add_Click($OnClick)
+    return $button
+}
+
+function Close-StatusCard {
+    if ($null -ne $Script:CardForm) {
+        try { $Script:CardForm.Close() } catch { }
+        try { $Script:CardForm.Dispose() } catch { }
+        $Script:CardForm = $null
+        $Script:CardClosedAt = Get-Date
+    }
+}
+
+function Show-StatusCard {
+    # Built from the cached status only; it never starts or waits for a probe.
+    Close-StatusCard
+    $brand = Get-TrayBranding -TrayConfig $Script:TrayConfig
+    $palette = Get-TrayPalette -Dark (Test-SystemUsesDarkTheme) -Accent $brand.Accent
+    $deskAvailable = Test-ServiceDeskAvailable -Config $Script:Config
+    $card = Get-StatusCard -Status (Read-CurrentStatus) -DeskAvailable $deskAvailable
+    $actions = @(Get-CardActions -TrayConfig $Script:TrayConfig -Card $card -DeskAvailable $deskAvailable)
+    $graphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+    $scale = [double]$graphics.DpiX / 96.0
+    $graphics.Dispose()
+    $width = [int](360 * $scale)
+    $pad = [int](16 * $scale)
+    $inner = $width - (2 * $pad)
+
+    $form = New-Object System.Windows.Forms.Form
+    $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+    $form.ShowInTaskbar = $false
+    $form.TopMost = $true
+    $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+    $form.KeyPreview = $true
+    $form.Text = 'EndpointOps status'
+    $form.BackColor = ConvertTo-TrayColor $palette.Surface
+    $form.ForeColor = ConvertTo-TrayColor $palette.Text
+    $form.Padding = New-Object System.Windows.Forms.Padding($pad)
+    $form.ClientSize = New-Object System.Drawing.Size($width, [int](200 * $scale))
+
+    $stack = New-Object System.Windows.Forms.FlowLayoutPanel
+    $stack.FlowDirection = [System.Windows.Forms.FlowDirection]::TopDown
+    $stack.WrapContents = $false
+    $stack.AutoSize = $true
+    $stack.MinimumSize = New-Object System.Drawing.Size($inner, 0)
+    $stack.MaximumSize = New-Object System.Drawing.Size($inner, 0)
+    $stack.Location = New-Object System.Drawing.Point($pad, $pad)
+    $stack.BackColor = $form.BackColor
+
+    $addLabel = {
+        param([string]$Text, [single]$Size, [bool]$Bold, [string]$Color, [int]$MarginBottom, [int]$Indent)
+        $label = New-Object System.Windows.Forms.Label
+        $label.AutoSize = $true
+        $label.MaximumSize = New-Object System.Drawing.Size(($inner - $Indent), 0)
+        $label.Font = Get-TrayFont -Size $Size -Style $(if ($Bold) { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular })
+        $label.ForeColor = ConvertTo-TrayColor $Color
+        $label.BackColor = $form.BackColor
+        $label.Text = $Text
+        $label.Margin = New-Object System.Windows.Forms.Padding($Indent, 0, 0, [int]($MarginBottom * $scale))
+        $stack.Controls.Add($label)
+        return $label
+    }
+
+    if ($brand.Name -or $brand.Logo) {
+        $brandRow = New-Object System.Windows.Forms.FlowLayoutPanel
+        $brandRow.FlowDirection = [System.Windows.Forms.FlowDirection]::LeftToRight
+        $brandRow.WrapContents = $false
+        $brandRow.AutoSize = $true
+        $brandRow.BackColor = $form.BackColor
+        $brandRow.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, [int](10 * $scale))
+        if ($brand.Logo) {
+            try {
+                $bytes = [Convert]::FromBase64String(($brand.Logo -replace '^data:image/[a-z]+;base64,', ''))
+                $stream = New-Object System.IO.MemoryStream(,$bytes)
+                $picture = New-Object System.Windows.Forms.PictureBox
+                $picture.Image = [System.Drawing.Image]::FromStream($stream)
+                $picture.SizeMode = [System.Windows.Forms.PictureBoxSizeMode]::Zoom
+                $picture.Size = New-Object System.Drawing.Size([int](28 * $scale), [int](28 * $scale))
+                $picture.Margin = New-Object System.Windows.Forms.Padding(0, 0, [int](8 * $scale), 0)
+                $brandRow.Controls.Add($picture)
+            } catch { Write-TrayLog ("Could not read the brand logo: {0}" -f $_.Exception.Message) 'WARN' }
+        }
+        if ($brand.Name) {
+            $brandLabel = New-Object System.Windows.Forms.Label
+            $brandLabel.AutoSize = $true
+            $brandLabel.Font = Get-TrayFont -Size 9.5 -Style ([System.Drawing.FontStyle]::Bold)
+            $brandLabel.ForeColor = ConvertTo-TrayColor $palette.Muted
+            $brandLabel.Text = $brand.Name
+            $brandLabel.Margin = New-Object System.Windows.Forms.Padding(0, [int](5 * $scale), 0, 0)
+            $brandRow.Controls.Add($brandLabel)
+        }
+        $stack.Controls.Add($brandRow)
+    }
+
+    $header = New-Object System.Windows.Forms.TableLayoutPanel
+    $header.ColumnCount = 2
+    $header.RowCount = 1
+    $header.AutoSize = $true
+    $header.MinimumSize = New-Object System.Drawing.Size($inner, 0)
+    $header.MaximumSize = New-Object System.Drawing.Size($inner, 0)
+    $header.BackColor = $form.BackColor
+    $header.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, [int](10 * $scale))
+    [void]$header.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Absolute, [single](52 * $scale))))
+    [void]$header.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 100)))
+    $badge = New-Object System.Windows.Forms.Label
+    $glyphs = @{ ok = [string][char]0x2713; run = [string][char]0x21BB; att = '!'; bad = [string][char]0x00D7; off = [string][char]0x2013 }
+    $badge.Text = $glyphs[[string]$card.State]
+    $badge.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+    $badge.Font = Get-TrayFont -Size 14 -Style ([System.Drawing.FontStyle]::Bold)
+    $badge.ForeColor = [System.Drawing.Color]::White
+    $badge.BackColor = ConvertTo-TrayColor $palette[[string]$card.State]
+    $badge.Size = New-Object System.Drawing.Size([int](40 * $scale), [int](40 * $scale))
+    $badge.Margin = New-Object System.Windows.Forms.Padding(0)
+    $badgePath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $badgePath.AddEllipse(0, 0, $badge.Width - 1, $badge.Height - 1)
+    $badge.Region = New-Object System.Drawing.Region($badgePath)
+    $badgePath.Dispose()
+    $titleBox = New-Object System.Windows.Forms.FlowLayoutPanel
+    $titleBox.FlowDirection = [System.Windows.Forms.FlowDirection]::TopDown
+    $titleBox.WrapContents = $false
+    $titleBox.AutoSize = $true
+    $titleBox.BackColor = $form.BackColor
+    $titleBox.Margin = New-Object System.Windows.Forms.Padding(0)
+    $headline = New-Object System.Windows.Forms.Label
+    $headline.AutoSize = $true
+    $headline.MaximumSize = New-Object System.Drawing.Size(($inner - [int](52 * $scale)), 0)
+    $headline.Font = Get-TrayFont -Size 12 -Style ([System.Drawing.FontStyle]::Bold)
+    $headline.ForeColor = ConvertTo-TrayColor $palette.Text
+    $headline.Text = [string]$card.Headline
+    $headline.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, [int](2 * $scale))
+    $detail = New-Object System.Windows.Forms.Label
+    $detail.AutoSize = $true
+    $detail.MaximumSize = $headline.MaximumSize
+    $detail.Font = Get-TrayFont -Size 9.5
+    $detail.ForeColor = ConvertTo-TrayColor $palette.Muted
+    $detail.Text = [string]$card.Detail
+    $detail.Margin = New-Object System.Windows.Forms.Padding(0)
+    $titleBox.Controls.Add($headline)
+    $titleBox.Controls.Add($detail)
+    $header.Controls.Add($badge, 0, 0)
+    $header.Controls.Add($titleBox, 1, 0)
+    $stack.Controls.Add($header)
+
+    $nextBox = New-Object System.Windows.Forms.Panel
+    $nextBox.BackColor = ConvertTo-TrayColor $palette.Raised
+    $nextBox.Padding = New-Object System.Windows.Forms.Padding([int](10 * $scale))
+    $nextBox.AutoSize = $true
+    $nextBox.MaximumSize = New-Object System.Drawing.Size($inner, 0)
+    $nextBox.MinimumSize = New-Object System.Drawing.Size($inner, 0)
+    $nextBox.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, [int](10 * $scale))
+    $nextText = New-Object System.Windows.Forms.Label
+    $nextText.AutoSize = $true
+    $nextText.MaximumSize = New-Object System.Drawing.Size(($inner - [int](20 * $scale)), 0)
+    $nextText.Font = Get-TrayFont -Size 9.5
+    $nextText.ForeColor = ConvertTo-TrayColor $palette.Text
+    $nextText.Text = [string]$card.Next
+    $nextText.Dock = [System.Windows.Forms.DockStyle]::Top
+    $nextCaption = New-Object System.Windows.Forms.Label
+    $nextCaption.AutoSize = $true
+    $nextCaption.Font = Get-TrayFont -Size 8.5 -Style ([System.Drawing.FontStyle]::Bold)
+    $nextCaption.ForeColor = ConvertTo-TrayColor $palette.Muted
+    $nextCaption.Text = 'WHAT HAPPENS NEXT'
+    $nextCaption.Dock = [System.Windows.Forms.DockStyle]::Top
+    $nextCaption.Padding = New-Object System.Windows.Forms.Padding(0, 0, 0, [int](2 * $scale))
+    $nextBox.Controls.Add($nextText)
+    $nextBox.Controls.Add($nextCaption)
+    $stack.Controls.Add($nextBox)
+
+    [void](& $addLabel ([string]$card.Conformance) 9.5 $false $palette.Muted 6 0)
+    [void](& $addLabel ("Last check-in: " + [string]$card.LastCheckIn) 9 $false $palette.Muted 12 0)
+    $resultLabel = & $addLabel '' 9.5 $false $palette.Text 10 0
+    $resultLabel.Visible = $false
+    $Script:CardUi = @{ ResultLabel = $resultLabel; Palette = $palette; DeskAvailable = $deskAvailable; Stack = $stack; Pad = $pad; Width = $width }
+
+    foreach ($action in $actions) {
+        switch ($action) {
+            'CheckIn' {
+                $primary = -not ($actions -contains 'UpdatePrompt')
+                $checkIn = New-CardButton -Text 'Check in now' -Primary $primary -Palette $palette -Scale $scale -Width $inner -OnClick {
+                    param($s, $e)
+                    $Script:CardBusy = $true
+                    try {
+                        $outcome = Invoke-TrayCheckIn
+                        if ($null -ne $outcome) {
+                            $Script:CardUi.ResultLabel.Text = $outcome.Title + '. ' + $outcome.Body
+                            $Script:CardUi.ResultLabel.ForeColor = ConvertTo-TrayColor $(if ($outcome.Ok) { $Script:CardUi.Palette.ok } else { $Script:CardUi.Palette.bad })
+                            $Script:CardUi.ResultLabel.Visible = $true
+                            Move-StatusCardOnScreen
+                        }
+                    } catch {
+                        Write-TrayLog ("Check in now failed: {0}" -f $_.Exception.Message) 'ERROR'
+                        $Script:CardUi.ResultLabel.Text = 'Could not check in. Try again in a few minutes. If it keeps failing, ' + $(if ($Script:CardUi.DeskAvailable) { 'contact the service desk.' } else { 'tell your IT team.' })
+                        $Script:CardUi.ResultLabel.ForeColor = ConvertTo-TrayColor $Script:CardUi.Palette.bad
+                        $Script:CardUi.ResultLabel.Visible = $true
+                        Move-StatusCardOnScreen
+                    } finally {
+                        $Script:CardBusy = $false
+                    }
+                }
+                $checkIn.Enabled = -not [bool]$card.Busy
+                $stack.Controls.Add($checkIn)
+            }
+            'UpdatePrompt' {
+                $stack.Controls.Add((New-CardButton -Text 'Open update prompt' -Primary $true -Palette $palette -Scale $scale -Width $inner -OnClick {
+                    try { Write-TrayLog (Invoke-EndpointOpsUserPrompt) } catch { Show-TrayMessage -Title 'EndpointOps' -Body $_.Exception.Message -IsError $true }
+                    Close-StatusCard
+                }))
+            }
+            'ServiceDesk' {
+                $stack.Controls.Add((New-CardButton -Text 'Contact service desk' -Primary $false -Palette $palette -Scale $scale -Width $inner -OnClick {
+                    Open-TrayServiceDesk
+                    Close-StatusCard
+                }))
+            }
+        }
+    }
+    $form.Controls.Add($stack)
+    Set-StatusCardHeight -Form $form
+    $form.Add_Deactivate({ if (-not $Script:CardBusy) { Close-StatusCard } })
+    $form.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { Close-StatusCard } })
+    $form.Add_Paint({ param($s, $e) $pen = New-Object System.Drawing.Pen((ConvertTo-TrayColor $Script:CardUi.Palette.Line)); $e.Graphics.DrawRectangle($pen, 0, 0, $s.Width - 1, $s.Height - 1); $pen.Dispose() })
+    $form.Add_Shown({ param($s, $e) Set-RoundedWindowCorners -Handle $s.Handle; $s.Activate() })
+
+    $screen = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position)
+    $area = $screen.WorkingArea
+    $size = $form.Size
+    $margin = [int](12 * $scale)
+    $x = [Math]::Min([Math]::Max($area.Left + $margin, [System.Windows.Forms.Cursor]::Position.X - [int]($size.Width / 2)), $area.Right - $size.Width - $margin)
+    $y = if ([System.Windows.Forms.Cursor]::Position.Y -gt ($area.Top + ($area.Height / 2))) { $area.Bottom - $size.Height - $margin } else { $area.Top + $margin }
+    $form.Location = New-Object System.Drawing.Point($x, $y)
+    $Script:CardForm = $form
+    $form.Show()
+}
+
+function Set-StatusCardHeight {
+    # The card is as tall as its content: the flow panel's preferred height at the fixed card width, plus padding.
+    param($Form)
+    $ui = $Script:CardUi
+    $ui.Stack.PerformLayout()
+    $inner = $ui.Width - (2 * $ui.Pad)
+    $height = $ui.Stack.GetPreferredSize((New-Object System.Drawing.Size($inner, 0))).Height
+    $ui.Stack.Size = New-Object System.Drawing.Size($inner, $height)
+    $Form.ClientSize = New-Object System.Drawing.Size($ui.Width, ($height + (2 * $ui.Pad)))
+}
+
+function Move-StatusCardOnScreen {
+    if (-not (Test-StatusCardOpen)) { return }
+    $form = $Script:CardForm
+    Set-StatusCardHeight -Form $form
+    $area = [System.Windows.Forms.Screen]::FromControl($form).WorkingArea
+    if ($form.Bottom -gt ($area.Bottom - 8)) { $form.Top = [Math]::Max($area.Top + 8, $area.Bottom - $form.Height - 8) }
+}
+
+function Test-StatusCardOpen {
+    return ($null -ne $Script:CardForm -and -not $Script:CardForm.IsDisposed -and $Script:CardForm.Visible)
+}
+
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Text = 'EndpointOps'
 $notify.Visible = $true
 Initialize-TrayIcons
 Set-TrayIconState -Key 'Default'
+Initialize-TrayDpiAwareness
+$Script:MenuRendererAvailable = Initialize-TrayMenuTheme
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $notify.ContextMenuStrip = $menu
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = [Math]::Max(15000, $RefreshSeconds * 1000)
 
 function Refresh-TrayMenu {
+    # The right-click menu holds only Get help (when a service desk is configured), About and Exit. Everything
+    # about status and actions lives on the left-click card.
     $menu.Items.Clear()
-    $status=Read-CurrentStatus
-    $text=Get-StatusText -Status $status
+    $status = Read-CurrentStatus
+    $deskAvailable = Test-ServiceDeskAvailable -Config $Script:Config
+    $card = Get-StatusCard -Status $status -DeskAvailable $deskAvailable
     Set-TrayIconState -Key (Get-TrayIconKey -Status $status)
-    $tip=('EndpointOps - '+$text)
-    if ($tip.Length -gt 63) { $tip=$tip.Substring(0,63) }
-    $notify.Text=$tip
-    [void]$menu.Items.Add('EndpointOps')
-    $menu.Items[$menu.Items.Count-1].Enabled=$false
-    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-    foreach($line in @(
-        ('Status: {0}' -f $text),
-        ('Last result: {0}' -f ($status.LastResult)),
-        ('Last successful update: {0}' -f ($(if($status.LastSuccessfulUpdateAt){$status.LastSuccessfulUpdateAt}else{'Not recorded'}))),
-        ('Next scheduled run: {0}' -f ($(if($status.NextScheduledRun){$status.NextScheduledRun}else{'Not available'})))
-    )) { $i=$menu.Items.Add($line); $i.Enabled=$false }
-    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-    if ([bool](Get-Prop -Object $Script:TrayConfig -Name 'AllowManualUpdate' -Default $false)) {
-        $run=$menu.Items.Add('Run updates now')
-        $run.Enabled = -not [bool]$status.CurrentlyRunning
-        $run.Add_Click({
-            try {
-                $confirm=[bool](Get-Prop -Object $Script:TrayConfig -Name 'RequireConfirmation' -Default $true)
-                if($confirm){
-                    $r=[System.Windows.Forms.MessageBox]::Show('Queue a manual update request for this endpoint? The elevated updater will validate policy before running.','EndpointOps',[System.Windows.Forms.MessageBoxButtons]::OKCancel,[System.Windows.Forms.MessageBoxIcon]::Question)
-                    if($r -ne [System.Windows.Forms.DialogResult]::OK){return}
-                }
-                $manual = Write-ManualUpdateRequest
-                $lines = @('Manual update request queued.')
-                if ($manual.AgentTaskStarted) {
-                    $lines += 'The Standard agent check-in task was started, so agent build/inventory status can refresh immediately.'
-                } elseif ($manual.AgentTaskAttempted) {
-                    $lines += 'The Standard agent task could not be started from the tray session. Build/inventory status will refresh on the next scheduled check-in.'
-                }
-                [System.Windows.Forms.MessageBox]::Show(($lines -join "`n"),'EndpointOps',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
-            } catch {
-                Write-TrayLog "Manual update request failed: $($_.Exception.Message)" 'ERROR'
-                [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'EndpointOps',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
-            }
-        })
+    $tip = ('EndpointOps - ' + $card.Headline)
+    if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
+    $notify.Text = $tip
+    if ($deskAvailable) {
+        $help = $menu.Items.Add('Get help')
+        $help.Add_Click({ Open-TrayServiceDesk })
     }
-    if ([bool](Get-Prop -Object $Script:TrayConfig -Name 'AllowUserPrompt' -Default $true)) {
-        $promptItem=$menu.Items.Add('Open update prompt')
-        $promptItem.Add_Click({
-            try {
-                $msg = Invoke-EndpointOpsUserPrompt
-                Write-TrayLog $msg
-            } catch {
-                [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'EndpointOps',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
-            }
-        })
-    }
-    if ([bool](Get-Prop -Object $Script:TrayConfig -Name 'AllowOpenLogs' -Default $true)) {
-        $openLog=$menu.Items.Add('Open latest log')
-        $openLog.Add_Click({ $p=Get-LatestLogPath; if($p){Invoke-Item -LiteralPath $p}else{[System.Windows.Forms.MessageBox]::Show('No local EndpointOps log was found.','EndpointOps')|Out-Null} })
-    }
-    if ([bool](Get-Prop -Object $Script:TrayConfig -Name 'AllowOpenDashboard' -Default $true)) {
-        if(-not [string]::IsNullOrWhiteSpace($Script:DashboardUrl)){
-            $dash=$menu.Items.Add('Open dashboard')
-            $dash.Add_Click({ Start-Process $Script:DashboardUrl })
-        }
-    }
-    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-    $about=$menu.Items.Add("About EndpointOps Tray Companion v$Script:Version")
+    $about = $menu.Items.Add('About')
     $about.Add_Click({
         $agentVersion = Get-LocalAgentVersion
         $body = @(
@@ -823,11 +1413,22 @@ function Refresh-TrayMenu {
             $(if (-not [string]::IsNullOrWhiteSpace($agentVersion)) { "Local Standard agent build: $agentVersion" } else { 'Local Standard agent build: not yet reported' }),
             'Runs in the user session and does not perform privileged updates directly.'
         ) -join "`n"
-        [System.Windows.Forms.MessageBox]::Show($body,'EndpointOps')|Out-Null
+        [System.Windows.Forms.MessageBox]::Show($body, 'About EndpointOps') | Out-Null
     })
-    $exit=$menu.Items.Add('Exit')
-    $exit.Add_Click({ $timer.Stop(); $notify.Visible=$false; $notify.Dispose(); [System.Windows.Forms.Application]::Exit() })
+    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+    $exit = $menu.Items.Add('Exit')
+    $exit.Add_Click({ Close-StatusCard; $timer.Stop(); $notify.Visible = $false; $notify.Dispose(); [System.Windows.Forms.Application]::Exit() })
+    Set-TrayMenuTheme -Menu $menu -Palette (Get-TrayPalette -Dark (Test-SystemUsesDarkTheme) -Accent (Get-TrayBranding -TrayConfig $Script:TrayConfig).Accent) -RendererAvailable $Script:MenuRendererAvailable
 }
+
+$notify.Add_MouseUp({
+    param($sender, $e)
+    if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+    # The press that deactivates an open card closes it, so the release that follows must not reopen it.
+    if (((Get-Date) - $Script:CardClosedAt).TotalMilliseconds -lt 400) { return }
+    try { Show-StatusCard } catch { Write-TrayLog ("Could not show the status card: {0}" -f $_.Exception.Message) 'ERROR' }
+})
+$menu.Add_Opened({ Set-RoundedWindowCorners -Handle $menu.Handle })
 
 # Opening paints from the cache only; it never starts or waits for a probe on the UI thread.
 $menu.Add_Opening({ Refresh-TrayMenu })
@@ -836,6 +1437,7 @@ $timer.Add_Tick({
     Receive-StatusProbe
     Refresh-TrayMenu
     Update-RebootNotice -Status (Read-CurrentStatus)
+    Update-StatusToasts -Status (Read-CurrentStatus)
     Start-StatusProbe
 })
 # One synchronous read before the message loop starts so the first paint shows real state;
@@ -848,7 +1450,7 @@ Write-TrayLog 'Tray companion started.'
 try {
     if ([bool](Get-Prop -Object $Script:TrayConfig -Name 'ShowBalloonOnStart' -Default $false)) {
         $notify.BalloonTipTitle = 'EndpointOps'
-        $notify.BalloonTipText = 'Tray companion is running. Right-click for status.'
+        $notify.BalloonTipText = 'Tray companion is running. Click the icon for status.'
         $notify.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Info
         $notify.ShowBalloonTip(3000)
     }
@@ -868,8 +1470,8 @@ try {
 # SIG # Begin signature block
 # MIIFrQYJKoZIhvcNAQcCoIIFnjCCBZoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAoQKRxtmFKIcRQ
-# 3mkQZ3sFqhWLtW9MPQIhTxEMgwK0HaCCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBe6QwACsi8gB6J
+# izhcu3PV/02J8OFMVgujMOJ2/jgkU6CCAxowggMWMIIB/qADAgECAhAd3AO4yQeW
 # jkwDd9Ji2oERMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNVBAMMGEVuZHBvaW50T3Bz
 # IENvZGUgU2lnbmluZzAeFw0yNjA3MTgxNzM2NTRaFw0zMTA3MTgxNzQ2NTRaMCMx
 # ITAfBgNVBAMMGEVuZHBvaW50T3BzIENvZGUgU2lnbmluZzCCASIwDQYJKoZIhvcN
@@ -889,12 +1491,12 @@ try {
 # cl+KIzGCAekwggHlAgEBMDcwIzEhMB8GA1UEAwwYRW5kcG9pbnRPcHMgQ29kZSBT
 # aWduaW5nAhAd3AO4yQeWjkwDd9Ji2oERMA0GCWCGSAFlAwQCAQUAoIGEMBgGCisG
 # AQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcCAQQw
-# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEIIST
-# w3LLBJwgJx7N4LSoqAbOB9VbIkcWrr2lgTWkWZsvMA0GCSqGSIb3DQEBAQUABIIB
-# ANn/F1bNjxsFnJRSmiQ3xQjLnf2Uro4vASaZ2pEUTEcKVrD3zO841JN0MY+Fqo3I
-# 4yqM+2nEjjuhFFvCgN/cI5BJozYjjcXS8+Yf1niooDzC+q+Mx/30W2bSO27gVtGX
-# y1zoXP9MfNCShVUOnZavKlKK9rZdotltOBtBFZy2SFCAp/qHnGQd0W7GvVp/vL9o
-# 1ozBpK1Rm3EA6ZlevtF0zdTeKVqkokEe6DuuhqcvtppZhp0MCS3EurkoAyAz+r92
-# xloZxJtuckJ1cGawwkbODf6/4E7U/E/Ni2lBPxDSck8wuivHYk/9BNIy4SUsQG1b
-# 1oxMEMCTQkNRQhXGWX/CikY=
+# HAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIEICRA
+# sFzO12IW9qwufEoR7WohpNOOcD17+ZfopZVvdPnjMA0GCSqGSIb3DQEBAQUABIIB
+# AGCDsBI9PZVQ/rQjMx7wwYPlsDL1CuyCpdeC0v7MvfVGczf7qaQWc6984ZZi536m
+# 3HWln3o/BxLJNYB2AHQ8Yg+bSuvtpvsDS1pL8kIFNyjBR5CNbVmp7D/fBaeNFMJM
+# O7xR44X9ROwkjZFwWFnuiLIg+B3HyfnuLQHMUGbwSQhqNPE0xqskFzSvU4M/J/59
+# JZy1YTLrzhbydzE4Aj42L5c6d6NNzg+zQAkEeEMwMF1p6YUQU2RaStmUq2hY/WlU
+# YPo0M3pwzqRZMs3JUF837i920YW0b9lxPIpChz9TneBmWfW5SVAB+JrrK2iDsR7x
+# 899zl01DEm7f5vLK3fwF2nA=
 # SIG # End signature block

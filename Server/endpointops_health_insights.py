@@ -2,7 +2,7 @@
 
     stalled_ring     a staged agent-update ring that has not moved for N days, with the cause and the next step
     quiet_reasons    a labelled guess at why a silent endpoint is silent
-    weekly_report    the one-page weekly health summary (trend, top causes, expiring things, what was fixed)
+    weekly_report    the weekly health summary (trend, top causes, expiring things, what was fixed); endpointops_report_briefs lays it out as one page
 
 The module is pure: it takes already-collected data and returns plain dicts, so it needs no
 server, datastore or clock. The collectors that gather the data live in EndpointOpsServer.py.
@@ -16,7 +16,6 @@ from __future__ import annotations
 import datetime as _dt
 import html as _html
 import ipaddress
-import textwrap
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 STALL_DEFAULT_DAYS = 7
@@ -150,7 +149,7 @@ def _site(ip: Any) -> Optional[str]:
 
 
 def _seen(endpoint: Dict[str, Any]) -> Optional[_dt.datetime]:
-    for key in ("LastCheckIn", "UpdatedAt"):
+    for key in ("LastCheckIn", "UpdatedAt", "LastRun"):
         dt = _parse(endpoint.get(key))
         if dt:
             return dt.astimezone(_dt.timezone.utc)
@@ -227,9 +226,9 @@ def quiet_reasons(endpoints: Iterable[Dict[str, Any]], now: _dt.datetime, stale_
 
 
 CHECK_CAUSES = (
-    ("BitLocker", "Disk encryption is failing", "Turn on BitLocker or apply a BitLocker policy from Conform."),
-    ("SecureBoot", "Secure Boot is failing", "Secure Boot is a firmware setting, so it has to be turned on at the device."),
-    ("RequiredSoftware", "Required software is missing", "Install the software, or change the required list if it should not be required."),
+    ("BitLocker", "Disk encryption is failing", "Turn on BitLocker or apply a BitLocker policy from Conform.", "Needs attention, then Policies"),
+    ("SecureBoot", "Secure Boot is failing", "Secure Boot is a firmware setting, so it has to be turned on at the device.", "At the device (firmware setup)"),
+    ("RequiredSoftware", "Required software is missing", "Install the software, or change the required list if it should not be required.", "Compliance, Software"),
 )
 _PASS = {"PASS", "PASSED", "OK", "TRUE", "YES", "COMPLIANT", "INSTALLED", "ENABLED", "PROTECTED"}
 _FAIL = {"FAIL", "FAILED", "FALSE", "NO", "NONCOMPLIANT", "NON-COMPLIANT", "MISSING", "ERROR", "DISABLED", "UNPROTECTED"}
@@ -250,7 +249,25 @@ def trend(history: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {"Known": True, "From": first.get("day"), "To": last.get("day"), "ConformantFrom": pct(first), "ConformantTo": pct(last),
             "Delta": delta, "Direction": "up" if delta > 0 else "down" if delta < 0 else "flat",
             "FailedFrom": int(first.get("failed") or 0), "FailedTo": int(last.get("failed") or 0),
-            "SilentTo": int(last.get("stale") or 0), "OpenCasesTo": last.get("open_cases")}
+            "SilentFrom": int(first.get("stale") or 0), "SilentTo": int(last.get("stale") or 0),
+            "TotalFrom": int(first.get("total") or 0), "TotalTo": int(last.get("total") or 0),
+            "OpenCasesTo": last.get("open_cases")}
+
+
+_WHY = {
+    "BitLocker": "The agent reports that BitLocker is not protecting the system drive.",
+    "SecureBoot": "The firmware reports that Secure Boot is switched off.",
+    "RequiredSoftware": "The required-software check did not find an application on the list.",
+}
+
+
+def _names(records: List[Dict[str, Any]], limit: int = 3) -> List[str]:
+    out: List[str] = []
+    for r in records:
+        name = str(r.get("Endpoint") or r.get("ComputerName") or r.get("Hostname") or "").strip()
+        if name and name not in out:
+            out.append(name)
+    return sorted(out, key=str.lower)[:limit]
 
 
 def top_causes(records: List[Dict[str, Any]], now: _dt.datetime, stale_hours: int = 24, limit: int = 3) -> Dict[str, Any]:
@@ -258,24 +275,30 @@ def top_causes(records: List[Dict[str, Any]], now: _dt.datetime, stale_hours: in
     if not records:
         return {"Known": False, "Items": [], "Note": "No endpoint records were available."}
     counts: List[Dict[str, Any]] = []
-    for key, title, action in CHECK_CAUSES:
-        n = sum(1 for r in records if _failing(r.get(key)))
-        if n:
-            counts.append({"Cause": title, "Count": n, "NextAction": action})
-    silent = 0
+    for key, title, action, where in CHECK_CAUSES:
+        hit = [r for r in records if _failing(r.get(key))]
+        if hit:
+            counts.append({"Cause": title, "Count": len(hit), "NextAction": action, "Where": where, "Examples": _names(hit), "Why": _WHY.get(key, "")})
+    quiet = []
     for r in records:
         seen = _seen(r)
         if seen is None or (now - seen).total_seconds() > stale_hours * 3600:
-            silent += 1
-    if silent:
-        counts.append({"Cause": "Endpoints have not checked in for over %d hours" % stale_hours, "Count": silent,
-                       "NextAction": "Check the machine is on and the agent is running. Quiet endpoints shows a likely reason for each."})
-    reboot = sum(1 for r in records if str(r.get("RebootRequired") or "").strip().lower() in {"true", "yes", "required", "1"})
-    if reboot:
-        counts.append({"Cause": "A restart is waiting", "Count": reboot, "NextAction": "Restart the endpoints, or let the maintenance window do it."})
-    failed = sum(1 for r in records if str(r.get("Status") or "").strip().lower() == "failed")
+            quiet.append(r)
+    if quiet:
+        counts.append({"Cause": "Endpoints have not checked in for over %d hours" % stale_hours, "Count": len(quiet),
+                       "NextAction": "Check the machine is on and the agent is running. Quiet endpoints shows a likely reason for each.",
+                       "Where": "Needs attention, Quiet endpoints", "Examples": _names(quiet),
+                       "Why": "The server has had no check-in from them, so their current state is unknown."})
+    waiting = [r for r in records if str(r.get("RebootRequired") or "").strip().lower() in {"true", "yes", "required", "1"}]
+    if waiting:
+        counts.append({"Cause": "A restart is waiting", "Count": len(waiting), "NextAction": "Restart the endpoints, or let the maintenance window do it.",
+                       "Where": "Needs attention", "Examples": _names(waiting),
+                       "Why": "An update has installed and is waiting for a restart to finish."})
+    failed = [r for r in records if str(r.get("Status") or "").strip().lower() == "failed"]
     if failed:
-        counts.append({"Cause": "The last update run failed", "Count": failed, "NextAction": "Read the endpoint's agent log for the failing step."})
+        counts.append({"Cause": "The last update run failed", "Count": len(failed), "NextAction": "Read the endpoint's agent log for the failing step.",
+                       "Where": "Endpoint details, Agent log", "Examples": _names(failed),
+                       "Why": "The agent's last update run ended in failure."})
     counts.sort(key=lambda c: -c["Count"])
     return {"Known": True, "Items": counts[:limit], "Total": len(records), "Note": "" if counts else "No failing control, silent endpoint or failed run was reported."}
 
@@ -290,15 +313,20 @@ def expiring(items: List[Dict[str, Any]], limit: int = 6) -> Dict[str, Any]:
 def fixed(runs: List[Dict[str, Any]], since: _dt.datetime, now: _dt.datetime) -> Dict[str, Any]:
     """Verified Conform remediations completed in the window, grouped by what was fixed."""
     groups: Dict[str, Dict[str, Any]] = {}
+    per_endpoint: Dict[str, int] = {}
     for run in runs:
         at = _parse(run.get("completed_at"))
         if not at or at < since or at > now:
             continue
+        who = str(run.get("endpoint_identity") or "")
+        per_endpoint[who] = per_endpoint.get(who, 0) + 1
         g = groups.setdefault(str(run.get("capability") or "unnamed fix"), {"Fix": str(run.get("capability") or "unnamed fix"), "Count": 0, "_eps": set()})
         g["Count"] += 1
         g["_eps"].add(str(run.get("endpoint_identity") or ""))
     items = sorted(({"Fix": g["Fix"], "Count": g["Count"], "Endpoints": len(g["_eps"])} for g in groups.values()), key=lambda g: (-g["Count"], g["Fix"]))
-    return {"Known": True, "Items": items[:6], "Total": sum(g["Count"] for g in items), "More": max(0, len(items) - 6)}
+    busiest = max(per_endpoint.items(), key=lambda kv: (kv[1], kv[0])) if per_endpoint else None
+    return {"Known": True, "Items": items[:6], "Total": sum(g["Count"] for g in items), "More": max(0, len(items) - 6),
+            "Endpoints": len(per_endpoint), "Busiest": {"Endpoint": busiest[0], "Count": busiest[1]} if busiest else None}
 
 
 def unreadable(what: str, error: str) -> Dict[str, Any]:
@@ -309,57 +337,6 @@ def weekly_report(now: _dt.datetime, sections: Dict[str, Dict[str, Any]], scope:
     return {"Title": "Weekly health report", "GeneratedAt": now.replace(microsecond=0).isoformat(), "PeriodDays": 7, "Scope": scope,
             "Trend": sections["trend"], "Causes": sections["causes"], "Expiring": sections["expiring"], "Fixed": sections["fixed"],
             "Stalled": stalled if stalled and stalled.get("State") == "stalled" else None}
-
-
-def _wrap(text: str, width: int = 104, indent: str = "  ") -> List[str]:
-    """One indented line per paragraph: the PDF writer wraps it to the page, so the text is never cut."""
-    return [indent + " ".join(str(text).split())]
-
-
-def pdf_lines(report: Dict[str, Any]) -> List[str]:
-    """Plain lines for the PDF, which wraps them and continues on further pages. Long sections are cut with a visible 'more' line, never silently."""
-    L: List[str] = [f"Generated {report['GeneratedAt']} UTC. Covers the last {report['PeriodDays']} days.", ""]
-    t = report["Trend"]
-    L.append("TREND")
-    if t.get("Known"):
-        word = {"up": "up", "down": "down", "flat": "unchanged"}[t["Direction"]]
-        L += _wrap(f"Conformant endpoints {t['ConformantFrom']}% on {t['From']}, {t['ConformantTo']}% on {t['To']} ({word}{'' if t['Direction'] == 'flat' else ' ' + str(abs(t['Delta'])) + ' points'}). "
-                   f"Failed {t['FailedFrom']} to {t['FailedTo']}; silent now {t['SilentTo']}.")
-    else:
-        L += _wrap(t.get("Note", "Not available."))
-    L += ["", "TOP CAUSES"]
-    c = report["Causes"]
-    if c.get("Items"):
-        for i, x in enumerate(c["Items"], 1):
-            L += _wrap(f"{i}. {x['Cause']}: {x['Count']} endpoint(s). {x['NextAction']}")
-    else:
-        L += _wrap(c.get("Note") or "None.")
-    L += ["", "EXPIRING OR EXPIRED"]
-    e = report["Expiring"]
-    if e.get("Items"):
-        for x in e["Items"]:
-            when = "expired" if x["Severity"] == "expired" else (f"in {x['DaysLeft']} days" if x["DaysLeft"] is not None else "date unknown")
-            L += _wrap(f"{x['Title']} ({when}). {x['NextAction']}")
-        if e.get("More"):
-            L.append(f"  and {e['More']} more in the Expiry radar.")
-    else:
-        L += _wrap(e.get("Note") or "Nothing is expired or due within 30 days.")
-    L += ["", "FIXED THIS WEEK"]
-    f = report["Fixed"]
-    if f.get("Known") and f.get("Items"):
-        for x in f["Items"]:
-            L += _wrap(f"{x['Fix']}: {x['Count']} verified fix(es) on {x['Endpoints']} endpoint(s).")
-        if f.get("More"):
-            L.append(f"  and {f['More']} more kinds of fix.")
-    elif f.get("Known"):
-        L += _wrap("No verified fixes were recorded in the last 7 days.")
-    else:
-        L += _wrap(f.get("Note", "Not available."))
-    if report.get("Stalled"):
-        L += ["", "ALSO NEEDS A LOOK"] + _wrap(report["Stalled"]["Cause"] + " " + report["Stalled"]["NextAction"])
-    if report["Scope"] != "full":
-        L += ["", "Certificates, policies, the licence and exclusions are left out: they need an admin role."]
-    return L
 
 
 def render_html(report: Dict[str, Any]) -> str:
